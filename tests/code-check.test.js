@@ -1,5 +1,5 @@
 // Structural code checker (node --test): js/code-check.js (structural-2) with the per-phase rules in
-// js/curriculum/code-rules.js (rules-3), built on the parser in js/java-structure.js. Every graded
+// js/curriculum/code-rules.js (rules-4), built on the parser in js/java-structure.js. Every graded
 // phase has complete rules; each phase's known-good sample passes and its known-bad sample fails
 // naming the expected requirements; adversarial samples (keyword stuffing, dead code, pasted
 // lessons) fail with an integrity gate; honest partial attempts land in the middle; a rewritten
@@ -71,8 +71,8 @@ const STUFFING = 'Scheduler.execute(); Scheduler.reset(); Command.build(); follo
 
 test('versions and exports', () => {
   assert.equal(win.RTCodeCheck.VERSION, 'structural-2');
-  assert.equal(win.CODE_RULES_VERSION, 'rules-3');
-  assert.equal(win.RTCodeCheck.graderVersion(), 'structural-2/rules-3');
+  assert.equal(win.CODE_RULES_VERSION, 'rules-4');
+  assert.equal(win.RTCodeCheck.graderVersion(), 'structural-2/rules-4');
   assert.equal(typeof win.checkCode, 'function');
   assert.equal(typeof win.getPhaseRequirements, 'function');
   assert.equal(win.RTCodeCheck.PHASE_REQUIREMENTS, undefined, 'PHASE_REQUIREMENTS is gone');
@@ -125,7 +125,7 @@ test('result contract', () => {
   }
   assert.equal(r.status, 'graded');
   assert.equal(r.grader, 'structural');
-  assert.equal(r.graderVersion, 'structural-2/rules-3');
+  assert.equal(r.graderVersion, 'structural-2/rules-4');
   assert.equal(r.parserVersion, 'jstruct-1');
   assert.equal(r.structural, true);
   assert.ok(r.summary.startsWith('Structural check only'), 'summary must carry the disclaimer');
@@ -301,6 +301,45 @@ test('the known-good samples use the Pedro 3 and Ivy API', () => {
     const src = read(pid + '-good.java');
     assert.ok(/\bfollow\(follower,/.test(src) && src.includes('Scheduler.execute()'), pid + '-good.java should follow paths with Ivy');
   }
+});
+
+// rules-4: PedroCommands.hold() (Advanced 1, "Pedro Commands") is a known Ivy name like follow():
+// never undeclared, never legacy, never the student's own command, and never a followed path.
+test('hold(): accepted like follow(), never undeclared or legacy, and never stands in for a path or the intake command', () => {
+  const src = read('advanced_command-hold.java');
+  assert.match(src, /\bhold\(follower, startPose\)/);
+  const credit = (r, id) => r.requirements_met.find(q => q.id === id);
+  // As written (explicit static imports) and pasted without its import block, as students often do.
+  const bare = src.split('\n').filter(l => !/^import /.test(l)).join('\n');
+  for (const [label, code] of [['with imports', src], ['without imports', bare]]) {
+    const r = win.checkCode('advanced_command', code);
+    assert.equal(r.passed, true, label + ': ' + describe(r));
+    assert.ok(r.gates.find(g => g.id === 'declared-identifiers').passed, label + ': ' + describe(r));
+    assert.ok(!r.issues.some(i => /'hold'/.test(i.description)), label + ': hold reported — ' + describe(r));
+    assert.equal(credit(r, 'sequential').credit, 1, label + ': ' + describe(r));
+    for (const pid of ['phase4', 'advanced_command', 'capstone']) {
+      const x = pid === 'advanced_command' ? r : win.checkCode(pid, code);
+      assert.ok(!x.issues.some(i => i.id === 'legacy-pedro' || i.id === 'legacy-commands'), pid + ' ' + label + ': flagged legacy — ' + describe(x));
+    }
+  }
+  // Holds in place of the two follow() calls: no path credit anywhere a path is required.
+  const noFollow = src.replace('follow(follower, toBasket())', 'hold(follower, basket)').replace('follow(follower, toPark())', 'hold(follower, parkPose)');
+  assert.ok(!/\bfollow\(follower/.test(noFollow));
+  const nf = win.checkCode('advanced_command', noFollow);
+  assert.equal(credit(nf, 'follow-path').credit, 0, describe(nf));
+  assert.equal(credit(nf, 'sequential').credit, 0.5, describe(nf));
+  assert.match(credit(nf, 'sequential').explanation, /it follows no path/);
+  assert.equal(credit(win.checkCode('capstone', noFollow), 'routine').credit, 0.3, 'a capstone routine needs two follow() calls');
+  // Without the roller commands, hold() does not count as the student's own command.
+  const noRoller = src.split('\n').filter(l => !/^\s*roller\.spinFor\(/.test(l)).join('\n');
+  const nr = win.checkCode('advanced_command', noRoller);
+  assert.equal(credit(nr, 'sequential').credit, 0.7, describe(nr));
+  assert.match(credit(nr, 'sequential').explanation, /does not run the intake command/);
+  // A method nothing calls that only holds is named as unreachable (hold is a key call).
+  const dead = src.replace('    @Override\n    public void init()', '    private Command holdAtBasket() { return hold(follower, basket); }\n\n    @Override\n    public void init()');
+  assert.notEqual(dead, src);
+  const un = win.checkCode('advanced_command', dead).issues.find(i => i.id === 'unreachable-code');
+  assert.ok(un && un.description.includes('holdAtBasket()'), 'unreachable hold method should be named');
 });
 
 test('Phase 5: bug criteria come from the kit, and without the kit the phase is not scored', { skip: !HAS_KIT && 'phase5-kit.js not present' }, () => {

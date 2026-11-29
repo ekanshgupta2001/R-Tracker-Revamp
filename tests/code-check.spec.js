@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readState, unlockPhase, passingReview } from './helpers/state.js';
+import { readState, unlockPhase, passingReview, loadSchema, seedState } from './helpers/state.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sample = f => fs.readFileSync(path.join(ROOT, 'tests/fixtures/code-samples', f), 'utf8');
@@ -123,4 +123,39 @@ test('a pass under earlier rules shows the re-check note; a re-check clears it a
   expect(s.curriculum.phases.phase1.checkedWith).toBe(current);
   const att = s.curriculum.attempts.filter(a => a.kind === 'code').pop();
   expect(att.graded).toBe(false);                     // a re-check of a verified phase does not feed mastery
+});
+
+// rules-3 → rules-4 (hold() support): a progress file whose phases passed under rules-3 imports intact,
+// stays verified across a reload, and the card only offers a re-check. Nothing is revoked.
+test('phases verified under rules-3 stay verified after the rules-4 bump and only show the re-check note', async ({ page }) => {
+  const old = 'structural-2/rules-3';
+  const at = Date.now() - 7 * 86400000;
+  const S = loadSchema();
+  const state = S.createEmptyState();
+  for (const id of ['phase0', 'phase1', 'phase2', 'phase3', 'phase4', 'phase5', 'advanced_command']) {
+    state.curriculum.phases[id] = Object.assign(S.createEmptyPhase(id), { status: 'verified', verifiedAt: at, verifiedBy: 'auto', passed: true, bestScore: 82 },
+      id === 'phase0' ? { score: 90, attempts: 1, quizAnswers: {} } : { reviews: [passingReview(at, old)], checkedWith: old });
+  }
+  await page.goto('/pages/curriculum.html', { waitUntil: 'load' });
+  await page.waitForSelector('.tl-node');
+  const r = await seedState(page, state);
+  expect(r.warnings || []).toEqual([]);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tl-node[data-phase="advanced_command"]');
+  expect(await page.evaluate(() => window.RTCodeCheck.graderVersion())).toBe('structural-2/rules-4');
+
+  await page.click('.tl-node[data-phase="advanced_command"]');
+  const note = page.locator('.rubric-version-note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('Checked with an earlier rubric');
+  await expect(note).toContainText(old);
+  await expect(note).toContainText('Your completion is safe');
+
+  const s = await readState(page);
+  for (const id of ['phase1', 'phase4', 'phase5', 'advanced_command']) {
+    expect(s.curriculum.phases[id].status, id).toBe('verified');
+    expect(s.curriculum.phases[id].verifiedAt, id).toBe(at);
+    expect(s.curriculum.phases[id].bestScore, id).toBe(82);
+    expect(s.curriculum.phases[id].checkedWith, id).toBe(old);
+  }
 });

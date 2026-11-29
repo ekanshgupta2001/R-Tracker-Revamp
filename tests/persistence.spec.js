@@ -286,6 +286,6 @@ test('importing a year of real progress keeps verified phases that carry a passi
   const s = await readState(page);
   expect(s.schemaVersion).toBe(5);
   for (const pid of ['phase0', 'phase1', 'phase2']) expect(s.curriculum.phases[pid].status, pid).toBe('verified');
-  expect(s.curriculum.phases.phase1.checkedWith).toBe('structural-2/rules-3');
+  expect(s.curriculum.phases.phase1.checkedWith).toBe('structural-2/rules-4');
   expect(s.curriculum.phases.phase3.status).toBe('in_progress');
 });
