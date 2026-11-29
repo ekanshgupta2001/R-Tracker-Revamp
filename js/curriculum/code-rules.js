@@ -38,7 +38,7 @@
   // just as ordinary imports are not).
   var INHERITED = ['waitForStart', 'opModeIsActive', 'opModeInInit', 'isStarted', 'isStopRequested', 'sleep', 'idle', 'getRuntime',
     'resetRuntime', 'requestOpModeStop', 'terminateOpModeNow', 'updateTelemetry', 'super', 'this'];
-  var DSL = ['line', 'curve', 'through', 'path', 'follow', 'schedule', 'sequential', 'parallel', 'race', 'deadline', 'instant', 'waitMs',
+  var DSL = ['line', 'curve', 'through', 'path', 'follow', 'hold', 'schedule', 'sequential', 'parallel', 'race', 'deadline', 'instant', 'waitMs',
     'waitUntil', 'infinite', 'conditional', 'lazy'];
 
   function set(list) { var o = Object.create(null); list.forEach(function (x) { o[x] = true; }); return o; }
@@ -512,7 +512,7 @@
   var COMMON_GATES = [GATE_PARSES, GATE_OPMODE, GATE_DECLARED, GATE_LESSON_COPY];
 
   // ── Common informational issues ───────────────────────────────────────────
-  var KEY_CALL = /^(setPower|setPosition|get|addData|update|execute|reset|follow|sequential|parallel|race|schedule|line|curve|setPose|create|getDistance|red|green|blue|isPressed|getCurrentPosition|setTargetPosition|setMode|build|setDone|setEnd|requiring|waitMs|instant|of|drive|run|stop|open|close)$/;
+  var KEY_CALL = /^(setPower|setPosition|get|addData|update|execute|reset|follow|hold|sequential|parallel|race|schedule|line|curve|setPose|create|getDistance|red|green|blue|isPressed|getCurrentPosition|setTargetPosition|setMode|build|setDone|setEnd|requiring|waitMs|instant|of|drive|run|stop|open|close)$/;
   // never-called methods that hold code the rules look for
   function unreachableIssue(ctx) {
     var M = ctx.model, T = ctx.H.opMode(), list = [];
@@ -1308,8 +1308,9 @@
     return R(c, c >= 0.999 ? plural(list.length, 'path') + ' followed with follow(follower, path).' : plural(list.length, 'path') + ' followed with follow(follower, path) (needs 2)' + (any.length > list.length ? '; ' + (any.length - list.length) + ' follow() call(s) do not pass the follower and a path method' : '') + '.',
       list.map(function (f) { return f.call; }));
   }
+  // A command the student wrote (the intake command); Pedro's follow()/hold() and the groups never count.
   function isCommandCall(ctx, c) {
-    if (c.name === 'follow' || /^(sequential|parallel|race|deadline|waitMs|schedule)$/.test(c.name)) return false;
+    if (/^(follow|hold|sequential|parallel|race|deadline|waitMs|schedule)$/.test(c.name)) return false;
     if (c.name === 'instant' && c.args.some(function (a) { return /intake/i.test(a.text); })) return true;
     var r = ctx.model.resolveCall(c);
     return r.how !== 'external' && r.methods.some(function (m) { return /Command/.test(m.returnType || '') && !/^(Path|PathChain)$/.test(m.returnType || ''); }) && !/routine/i.test(c.name);
@@ -1647,6 +1648,8 @@
   };
 
   window.CODE_RULES = RULES;
-  window.CODE_RULES_VERSION = 'rules-3';
+  // rules-4 (2026-11): PedroCommands.hold() is a known name (DSL, KEY_CALL) and never counts as the
+  // student's own command. It earns no path credit: follow-path, sequential and routine still need follow().
+  window.CODE_RULES_VERSION = 'rules-4';
   window.CODE_RULES_COMMON = { gates: COMMON_GATES, issues: COMMON_ISSUES, FTC_PROVIDED: FTC_PROVIDED.slice() };
 })();

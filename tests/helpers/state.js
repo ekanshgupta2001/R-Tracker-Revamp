@@ -16,7 +16,7 @@ export function loadSchema() {
 
 // A passing code-check review: import validation keeps a phase 'verified' only when it
 // carries one (schema.js isPassingReview).
-export const PASSING_GRADER_VERSION = 'structural-2/rules-3';
+export const PASSING_GRADER_VERSION = 'structural-2/rules-4';
 export function passingReview(ts, graderVersion = PASSING_GRADER_VERSION) {
   return { ts, code: '// verified sample', result: { status: 'graded', grader: 'structural', graderVersion, passed: true, score: 82, summary: '', strengths: [], issues: [], requirements_met: [], next_steps: [], structural: true } };
 }

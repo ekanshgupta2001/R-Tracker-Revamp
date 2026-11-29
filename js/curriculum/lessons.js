@@ -1630,7 +1630,7 @@ Command scoreOrSkip = race(follow(follower, toScore()), waitMs(5000));`
       },
       {
         title: 'Pedro Commands',
-        content: 'Ivy ships two commands for the follower (<code>import static com.pedropathing.ivy.pedro.PedroCommands.*;</code>). <code>follow(follower, path)</code> drives the path and finishes as soon as the follower stops actively tracking it; the heading comes from the interpolation you chained onto the path. <code>hold(follower)</code> holds the current position; <code>hold(follower, p.of(120, 80, 0))</code> goes to a pose and holds it. Both are ordinary commands, so they compose with everything else. Remember: the follower still needs <code>follower.update()</code> every loop next to <code>Scheduler.execute()</code>.',
+        content: 'Ivy ships two commands for the follower (<code>import static com.pedropathing.ivy.pedro.PedroCommands.*;</code>). <code>follow(follower, path)</code> drives the path and finishes as soon as the follower stops actively tracking it; the heading comes from the interpolation you chained onto the path. <code>hold(follower, p.of(120, 80, 0))</code> makes the robot go to that pose and hold it there; <code>hold(follower)</code> holds the pose the robot is at when the command is created, so in a routine you build ahead of time, pass the pose. Unlike <code>follow()</code>, <code>hold()</code> finishes straight away: it hands the follower its target and the next command starts at once, while the follower keeps holding until it is given something else to do (the next <code>follow()</code>). Both are ordinary commands, so they compose with everything else. Remember: the follower still needs <code>follower.update()</code> every loop next to <code>Scheduler.execute()</code>.',
         code: `Command auto = sequential(
     follow(follower, shootPreloads),
     Shooter.shoot(), // Call the shoot Command.
@@ -1639,6 +1639,13 @@ Command scoreOrSkip = race(follow(follower, toScore()), waitMs(5000));`
         follow(follower, pickupCloseSpikemark),
         instant(() -> intake.activate())
     )
+);
+
+// Shoot from the start without getting pushed off it
+Command shootFirst = sequential(
+    hold(follower, startPose),     // done at once; the follower keeps holding startPose
+    Shooter.shoot(),               // runs while the robot holds its spot
+    follow(follower, toPickup())   // a new path replaces the hold
 );`
       },
       {

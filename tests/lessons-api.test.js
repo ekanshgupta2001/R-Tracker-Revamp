@@ -73,6 +73,11 @@ test('Advanced 1 teaches Ivy: builder, scheduler, compositions, Pedro commands',
   for (const needle of ['Command.build()', 'setStart(', 'setExecute(', 'setDone(', 'setEnd(', '.requiring(', 'Scheduler.reset()', 'Scheduler.execute()', 'schedule(', 'sequential(', 'parallel(', 'race(', 'waitMs(', 'instant(', 'follow(follower,', 'hold(follower', 'com.pedropathing.ivy:pedro']) {
     assert.ok(text.includes(needle), 'advanced_command needs ' + needle);
   }
+  // hold() has a code example, and the prose says what the Ivy 1.1.1 source does: hold() is an
+  // instant command (done at once) while the follower keeps holding the pose.
+  const pedro = win.ADVANCED_CONTENT.advanced_command.sections.find(s => s.title === 'Pedro Commands');
+  assert.match(pedro.code, /\bhold\(follower, \w+\)/, 'Pedro Commands shows hold() in code');
+  assert.match(pedro.content, /finishes straight away/);
   const strategy = moduleText(win.ADVANCED_CONTENT.advanced_strategy);
   assert.ok(strategy.includes('race(follow(follower,') && strategy.includes('routine.cancel()'), 'the fail-safe patterns use Ivy');
   const capstone = moduleText(win.ADVANCED_CONTENT.capstone);

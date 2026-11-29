@@ -27,6 +27,7 @@
   {"file": "advanced_command-stuffed.java", "phase": "advanced_command", "expect": "fail", "band": [0, 40]},
   {"file": "advanced_command-deadcode.java", "phase": "advanced_command", "expect": "fail", "band": [0, 60]},
   {"file": "advanced_command-partial.java", "phase": "advanced_command", "expect": "fail", "band": [40, 74]},
+  {"file": "advanced_command-hold.java", "phase": "advanced_command", "expect": "pass", "band": [85, 100]},
   {"file": "capstone-good.java", "phase": "capstone", "expect": "pass", "band": [85, 100]},
   {"file": "capstone-bad.java", "phase": "capstone", "expect": "fail", "band": [0, 45]},
   {"file": "capstone-stuffed.java", "phase": "capstone", "expect": "fail", "band": [0, 40]},
