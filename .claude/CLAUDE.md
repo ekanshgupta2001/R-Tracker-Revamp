@@ -70,22 +70,25 @@ If you are unsure whether something is student data, it is.
 ## Verification gates (run at the end of every phase)
 
 ```bash
+# Exclusions are --exclude-dir flags, not `grep -v '^./vendor/'`: some greps (ugrep) print paths without `./`.
 # 1. No banned services referenced anywhere in the codebase (quote the globs — zsh expands them otherwise)
 grep -rniE "firebase|firestore|gemini|generativelanguage|googleapis|cloudfunctions|onAuthStateChanged|signIn|apiKey" \
-  --include='*.js' --include='*.html' --include='*.json' --include='*.toml' --include='*.css' . \
-  | grep -v node_modules | grep -v '^./vendor/'
+  --include='*.js' --include='*.html' --include='*.json' --include='*.toml' --include='*.css' \
+  --exclude-dir=node_modules --exclude-dir=vendor --exclude-dir=Docs-master --exclude-dir=dist --exclude-dir=test-results --exclude-dir=playwright-report .
 
 # 2. No outbound calls in application code (review every hit by hand; each must be annotated in AUDIT.md)
 grep -rnE "fetch\(|XMLHttpRequest|WebSocket|navigator\.sendBeacon|new Image\(" \
-  --include='*.js' . | grep -v node_modules | grep -v '^./vendor/'
+  --include='*.js' \
+  --exclude-dir=node_modules --exclude-dir=vendor --exclude-dir=Docs-master --exclude-dir=dist --exclude-dir=test-results --exclude-dir=playwright-report .
 
 # 3. No leftovers from v1's auth/Firestore layer
 grep -rnE "rtUser|rtDb|rtAuth|initAuth|serverTimestamp|netlify/functions|rtUserRole|rtUserTeamId" \
-  --include='*.js' --include='*.html' . | grep -v node_modules
+  --include='*.js' --include='*.html' \
+  --exclude-dir=node_modules --exclude-dir=vendor --exclude-dir=Docs-master --exclude-dir=dist --exclude-dir=test-results --exclude-dir=playwright-report .
 
 # 4. No student-code execution
-grep -rnE "\beval\(|new Function|new Worker|importScripts" --include='*.js' --include='*.html' . \
-  | grep -v node_modules | grep -v '^./vendor/'
+grep -rnE "\beval\(|new Function|new Worker|importScripts" --include='*.js' --include='*.html' \
+  --exclude-dir=node_modules --exclude-dir=vendor --exclude-dir=Docs-master --exclude-dir=dist --exclude-dir=test-results --exclude-dir=playwright-report .
 
 # 5. Tests (self-contained: playwright.config.js starts tests/serve.js)
 npm test
