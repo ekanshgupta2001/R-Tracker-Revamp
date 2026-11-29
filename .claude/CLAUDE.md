@@ -146,7 +146,7 @@ R-Tracker/
 │   ├── sidebar.js              # Sidebar nav, theme toggle, Export/Import progress
 │   ├── curriculum/
 │   │   ├── lessons.js          # Lesson content (Phases 1-5, Advanced, Capstone) + renderer
-│   │   ├── code-rules.js       # rules-3: per-phase gates / weighted criteria / forbidden rules (functions over the parse model)
+│   │   ├── code-rules.js       # rules-4: per-phase gates / weighted criteria / forbidden rules (functions over the parse model)
 │   │   └── phase5-kit.js       # RT_PHASE5_KIT — the "Debug Under Pressure" program with 5 seeded, checkable bugs
 │   ├── teleop/                 # field, robot, drive, timer, input, touch (on-screen sticks), metrics, levels, coach, view3d, ui
 │   ├── pathplanner/            # canvas, waypoints, animation, codegen, ui
@@ -309,7 +309,7 @@ R-Tracker/
   correct answers reach at most 0.25 overlap / 0.52 density) — keep the originals at 48/48 and no
   correct sample flagged. Resubmitting a passed answer logs `graded: false` (no BKT credit);
   10 s cooldown (`RT_THEORY_COOLDOWN_MS` override).
-- Code (`js/code-check.js` `structural-2` + `js/curriculum/code-rules.js` `rules-3`):
+- Code (`js/code-check.js` `structural-2` + `js/curriculum/code-rules.js` `rules-4`):
   `checkCode(phaseId, code, { references, kit })` parses the submission with `RTJavaStructure`
   (`js/java-structure.js`: tokens → block tree → statements → flat indexes of types/fields/methods/
   calls/assigns/conds, name-based reachability from the OpMode entry methods, bounded `flowsTo`
@@ -344,12 +344,19 @@ R-Tracker/
   Capstone): `PoseFactory.degrees()` + `p.of(x, y, deg)`, `Paths.line/curve/path`, chained
   `.linear/.constant/.tangent`, `Constants.create(hardwareMap)`, `follower.pose().x()`, and for
   following/commands `Command.build()`, `Scheduler.reset()/execute()`, `sequential/parallel/race`,
-  `instant/waitMs`, `.requiring()`, `PedroCommands.follow(follower, path)`. The docs document no
+  `instant/waitMs`, `.requiring()`, `PedroCommands.follow(follower, path)` and
+  `PedroCommands.hold(follower[, pose])` (Ivy 1.1.1: an instant command, done at once, while the
+  follower keeps holding; `hold(follower)` reads the pose when the command is built). `rules-4`
+  accepts `hold` like `follow` (DSL whitelist, `KEY_CALL`) but never as the student's own command
+  and never as a followed path: `follow-path`, `sequential` and the Capstone `routine` still need
+  `follow()`. The docs document no
   non-Ivy way to follow a path, so Phase 4 teaches the three Ivy lines it needs. The Pedro 2 /
   FTCLib names (`pathBuilder`, `BezierLine`, `setLinearHeadingInterpolation`, `followPath`,
   `SubsystemBase`, `SequentialCommandGroup`, …) are flagged by the checker as legacy and guarded
-  against in `tests/lessons-api.test.js`. Reference: `Docs-master/content/docs/{pathing,ivy}` (an
-  untracked copy of pedropathing.com; the swerve pages there are stale 2.x content).
+  against in `tests/lessons-api.test.js`. Reference: `Docs-master/content/docs/{pathing,ivy}` (a
+  committed copy of the pedropathing.com source, github.com/Pedro-Pathing/Docs at `a9dccd3`,
+  2026-09-12; the swerve pages there are stale 2.x content). The live-docs and Maven comparison of
+  2026-11-29 is `docs/curriculum-audit-2026-11.md`.
 
 ### TeleOp
 - 2D canvas: 144x144 inch FTC field (BIOBUZZ 2026–27). The HIVE frame and the four FLOWERS are
