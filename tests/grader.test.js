@@ -329,6 +329,10 @@ test('disqualifiers: negatable groups do not fire when denied or only supposed',
   const sciAns = 'Hardware: the cable is loose in the hub port, so swap it to another port. Config: the name in the configuration does not match, so compare the names. Input: the gamepad is not paired, so press Start + A and watch the icon.';
   assert.equal(g(sci, sciAns + ' None of this needs you to change the code.').misconceptions.length, 0);
   assert.equal(g(sci, sciAns + ' Or change the code to print the button.').misconceptions.length, 1);
+  const ol = sectionOf('theory-open-loop');
+  const olAns = 'The battery drains during the match so 0.5 is slower later, and dust on the tiles makes the wheels slip, and nothing measures how far it went so it cannot correct itself.';
+  assert.equal(g(ol, olAns + " So it won't travel the same distance every time.").misconceptions.length, 0);   // echoes the question
+  assert.equal(g(ol, olAns + ' Still, it travels the same distance every time.').misconceptions.length, 1);
   const rc = sectionOf('theory-root-cause');
   const rcAns = 'The sleep only hides the symptom and the real reason is still there. It blocks the whole loop for 200ms so driving feels laggy. Something else probably overwrites the motor power later in the loop, so I would put the button and the power on telemetry.';
   assert.equal(g(rc, rcAns).misconceptions.length, 0);                    // 200ms never fuzzy-matches 500ms

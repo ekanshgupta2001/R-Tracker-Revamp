@@ -487,7 +487,7 @@ public class CleanTeleOp extends OpMode {
                 { window: 4, groups: [['not just', 'not only', "isn't just", 'more than just', 'than just'], ['color', 'colour', 'piece', 'object', 'ball', 'element']] }] }
           ],
           disqualifiers: [
-            { phrases: ['sensor is broken', 'broken sensor', 'sensor is faulty', 'battery was low', 'battery is low', 'low battery'], feedback: 'The reading changed because of the environment (lighting, distance, angle), not because the sensor or battery failed.' }
+            { negatable: true, phrases: ['sensor is broken', 'broken sensor', 'sensor is faulty', 'battery was low', 'battery is low', 'low battery'], feedback: 'The reading changed because of the environment (lighting, distance, angle), not because the sensor or battery failed.' }
           ]
         }
       }
@@ -516,7 +516,7 @@ public class CleanTeleOp extends OpMode {
                 { window: 4, groups: [['hue', 'ratio', 'balance', 'split'], ["doesn't", 'does not', "won't", 'barely', 'hardly'], ['change', 'move', 'shift']] }] }
           ],
           disqualifiers: [
-            { phrases: ['hue photodiode', 'measures hue directly', 'dedicated hue', 'not affected by light at all', 'hue sensor'], feedback: 'Hue is computed from the same RGB channels, not measured by a separate part; it is more stable because it is a ratio, not because it ignores light.' }
+            { negatable: true, phrases: ['hue photodiode', 'measures hue directly', 'dedicated hue', 'not affected by light at all', 'hue sensor'], feedback: 'Hue is computed from the same RGB channels, not measured by a separate part; it is more stable because it is a ratio, not because it ignores light.' }
           ]
         }
       }
@@ -542,7 +542,7 @@ public class CleanTeleOp extends OpMode {
               phrases: ['10.7', '10.67', '10.6', '10.66', '32/3', '32 / 3', '32 over 3', '32 divided by 3', '10 2/3', 'ten and two thirds', '10 and two thirds', 'about 11', 'around 11', 'approximately 11', 'roughly 11', 'nearly 11', '11'] }
           ],
           disqualifiers: [
-            { phrases: ['would show 15', 'would be 3', 'would show 3', 'ignores the bad value', 'ignore any reading', 'skips the bad', 'throws away'], feedback: 'A moving average includes every reading — it dilutes the spike rather than dropping it: (15 + 14 + 3) / 3 ≈ 10.7.' }
+            { negatable: true, phrases: ['would show 15', 'would be 3', 'would show 3', 'ignores the bad value', 'ignore any reading', 'skips the bad', 'throws away'], feedback: 'A moving average includes every reading — it dilutes the spike rather than dropping it: (15 + 14 + 3) / 3 ≈ 10.7.' }
           ]
         }
       }
@@ -573,8 +573,8 @@ public class CleanTeleOp extends OpMode {
                 { window: 5, groups: [['the loop'], ['information', 'info', 'measurement', 'data', 'position', 'reading']] }] }
           ],
           disqualifiers: [
-            { phrases: ['while loop', 'infinite loop', 'for loop', 'stuck in a loop', 'code loop'], feedback: 'The "loop" is the physical flow of information (sensor \u2192 controller \u2192 motor \u2192 robot \u2192 sensor), not a loop statement in code.' },
-            { phrases: ['open-loop is better', 'open loop is better', 'open-loop is more reliable', 'open loop is more reliable'], feedback: 'Open-loop is simpler, but it cannot correct itself, so closed-loop is the more reliable approach.' }
+            { negatable: true, phrases: ['while loop', 'infinite loop', 'for loop', 'stuck in a loop', 'code loop'], feedback: 'The "loop" is the physical flow of information (sensor \u2192 controller \u2192 motor \u2192 robot \u2192 sensor), not a loop statement in code.' },
+            { negatable: true, phrases: ['open-loop is better', 'open loop is better', 'open-loop is more reliable', 'open loop is more reliable'], feedback: 'Open-loop is simpler, but it cannot correct itself, so closed-loop is the more reliable approach.' }
           ]
         }
       }
@@ -822,7 +822,7 @@ public void loop() {
               cooccur: [{ window: 3, groups: [['never', 'not', 'no', 'nothing', 'nobody', 'without', "doesn't", "don't", "isn't", "can't"], ['check', 'measure', 'know', 'see', 'find out', 'watch', 'track', 'idea', 'feedback']] }] }
           ],
           disqualifiers: [
-            { phrases: ['does travel the same', 'always the same speed', 'same distance every time', 'travels the same distance', 'will be the same'], feedback: 'The same power command really does give different distances — battery voltage and friction change the result.' }
+            { negatable: true, phrases: ['does travel the same', 'always the same speed', 'same distance every time', 'travels the same distance', 'will be the same'], feedback: 'The same power command really does give different distances — battery voltage and friction change the result.' }
           ]
         }
       }
@@ -850,7 +850,7 @@ public void loop() {
               phrases: ['oscillat', 'back and forth', 'back-and-forth', 'bounce', 'bounces', 'bouncing', 'never settles', "doesn't settle", 'keeps correcting', 'keeps overshooting'] }
           ],
           disqualifiers: [
-            { phrases: ['too loose', 'loose spring', 'stops short', 'never reaches', 'weak spring', 'not enough pull'], feedback: 'A high kP is a stiff spring, not a loose one \u2014 it overshoots rather than stopping short.' }
+            { negatable: true, phrases: ['too loose', 'loose spring', 'stops short', 'never reaches', 'weak spring', 'not enough pull'], feedback: 'A high kP is a stiff spring, not a loose one \u2014 it overshoots rather than stopping short.' }
           ]
         }
       }
@@ -877,7 +877,7 @@ public void loop() {
               phrases: ['along the wrong heading', 'direction of the estimated heading', 'wrong direction', 'uses the heading', 'trig', 'cos', 'sin', 'x and y', 'x/y', 'curves away', 'sideways', 'position drift', 'position drifts', 'drift sideways', 'each step', 'every step', 'each little step', 'position update', 'position estimate', 'wrong angle'] }
           ],
           disqualifiers: [
-            { phrases: ["doesn't affect heading", 'does not affect heading', 'heading stays correct', 'heading stays the same', 'only makes the robot think it drove farther', 'only affects distance'], feedback: 'Track width is the divisor in the heading calculation, so a wrong value changes the heading estimate directly.' }
+            { negatable: true, phrases: ["doesn't affect heading", 'does not affect heading', 'heading stays correct', 'heading stays the same', 'only makes the robot think it drove farther', 'only affects distance'], feedback: 'Track width is the divisor in the heading calculation, so a wrong value changes the heading estimate directly.' }
           ]
         }
       }
@@ -906,7 +906,7 @@ public void loop() {
           ],
           disqualifiers: [
             { negatable: true, phrases: ['goes through the control point', 'passes through the control point', 'through the control point', 'reaches the control point', 'touches the control point', 'hits the control point'], feedback: 'A control point shapes the curve like a magnet \u2014 the path bends toward it but never passes through it.' },
-            { phrases: ['two lines', 'two straight', 'corner at the control', 'straight to 72', 'straight line to the control'], feedback: 'The result is one smooth arc, not two straight segments meeting at a corner.' }
+            { negatable: true, phrases: ['two lines', 'two straight', 'corner at the control', 'straight to 72', 'straight line to the control'], feedback: 'The result is one smooth arc, not two straight segments meeting at a corner.' }
           ]
         }
       }
@@ -932,7 +932,7 @@ public void loop() {
               cooccur: [{ window: 2, groups: [['fly', 'swing', 'shoot', 'goes', 'went', 'blow', 'zoom'], ['past', 'beyond', 'by']] }] }
           ],
           disqualifiers: [
-            { phrases: ['damping will push', 'damper will push', 'add more kd', 'increase kd', 'raise kd', 'more kd'], feedback: 'The derivative term (the damper) only resists motion — it cannot push the arm the rest of the way.' }
+            { negatable: true, phrases: ['damping will push', 'damper will push', 'add more kd', 'increase kd', 'raise kd', 'more kd'], feedback: 'The derivative term (the damper) only resists motion — it cannot push the arm the rest of the way.' }
           ]
         }
       }
