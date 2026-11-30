@@ -1,0 +1,888 @@
+{
+  "_readme": "Paraphrase test set for the theory grader (js/grader.js), written 2026-11-29 from the 12 graded rubrics in js/curriculum/lessons.js (theory-triage is an ungraded reflection and is not included). Every answer is SYNTHETIC: written for testing in the voice of a Grade 9-11 FTC student (terse, rambling, analogies, informal, small grammar and spelling slips), not collected from students. Answers deliberately avoid the lesson's own sentences and signature terms where an everyday word exists, so the set measures whether the grader recognises a correct idea in the student's own words. It is not tuned to any grader's phrase lists; once reviewed it is frozen, and grader changes are measured against it, never the other way round. Labelling, judged by meaning against each concept's label and hint, strictly (if a mentor could reasonably say 'you never actually said X', X is missed): correct = a mentor would accept it and it expresses every rubric concept (expect.missed is empty). partial = it genuinely expresses the concepts in expect.hit and simply never mentions those in expect.missed (nothing negated); every partial must FAIL under the new pass marks (3-concept rubrics pass at 2 of 3, theory-noise at 3 of 3, 4-concept rubrics at 3 of 4), so partials hit exactly 1 of 3 (1 or 2 for theory-noise) or 1-2 of 4. expect ids are in rubric order. note = the angle taken. Every answer has at least minWords + 10 grader tokens (minWords is 30, or 40 for theory-scientific-debugging) and fewer than 150 words. 109 samples: 6 correct + 3 partial per rubric, plus a fourth partial for theory-closed-loop-thinking (72 correct, 37 partial). Baseline, rubric-2 as shipped, gradeTheoryAnswer(phaseId, sectionId, '', answer) on 2026-11-29: correct answers passing 28/72 (38.9%): sensor-physics 0/6, hsv-physics 0/6, noise 3/6, closed-loop-thinking 4/6, open-loop 1/6, pid-physics 0/6, odometry 3/6, bezier 4/6, tuning 2/6, scientific-debugging 5/6, bug-taxonomy 3/6, root-cause 3/6. Partials passing 2/37 (sci-p2, sci-p3). Concept-level agreement with expect 277/355 (78.0%). rubric-2 thresholds of 0.67 make 2 of 3 a fail (0.667 < 0.67), so its 3-concept rubrics need 3 of 3. The same rubric-2 concept matches scored at the new pass marks give correct 46/72 and partials passing 4/37 (sci-p2, sci-p3, bez-p1, bez-p2). Flags: no sample is flagged too-short, copied, copy-note, keyword-dump or negated:* (max 4-gram copy coverage 0.13, max rubric density 0.29). Six correct samples hit a disqualifier on wording that is not the misconception: bez-c3 and bez-c6 ('doesn't go / pass through the control point' contains 'through the control point'), sci-c2 ('none of this needs you to change the code' contains 'change the code'), bt-c2 ('if it was a logic bug it would stop in the same place' contains 'logic bug'), rc-c3 and rc-c6 ('200ms', the question's own value, fuzzy-matches '500ms').",
+  "samples": [
+    {
+      "id": "sensor-c1",
+      "sectionId": "theory-sensor-physics",
+      "label": "correct",
+      "expect": { "hit": ["lighting", "distance-angle", "threshold-depends"], "missed": [] },
+      "note": "terse; brighter gym lights, tilted or further sensor, cutoff picked at home",
+      "answer": "The gym has way brighter overhead lights than our shop, and the sensor might be sitting a little further from the game piece or tilted, so less of the red bounces back into it. Since the number moves around with the room and not only with the color of the piece, a cutoff of 150 that we picked at home can easily miss the piece at the event."
+    },
+    {
+      "id": "sensor-c2",
+      "sectionId": "theory-sensor-physics",
+      "label": "correct",
+      "expect": { "hit": ["lighting", "distance-angle", "threshold-depends"], "missed": [] },
+      "note": "rambling, phone-camera analogy, garage vs gym",
+      "answer": "Ok so the sensor is basically counting how much red light comes back into it. At competition the lights in the gym are different from the ones in our garage, maybe dimmer or more yellow, so the count changes. Also if the piece is a bit farther away or sitting at a weird slant, way less light makes it back. It's like how your phone camera makes the same shirt look different in your bedroom and outside. That's why if (red > 150) is a bad idea, the 150 only made sense in the room where we tested it."
+    },
+    {
+      "id": "sensor-c3",
+      "sectionId": "theory-sensor-physics",
+      "label": "correct",
+      "expect": { "hit": ["lighting", "distance-angle", "threshold-depends"], "missed": [] },
+      "note": "stop-sign-under-headlights analogy; the reading is 'the ball plus the room'",
+      "answer": "Think about a stop sign at night under your headlights compared to at noon, same sign, totally different brightness. Our sensor has the same problem. The bulbs in the venue and the bulbs in our classroom don't put out the same light, and how close the sensor is to the ball and whether it's pointed straight at it or kind of crooked changes how much red it picks up. So the reading is really the ball plus the room, and one number that splits red from not-red here won't split it the same way there."
+    },
+    {
+      "id": "sensor-c4",
+      "sectionId": "theory-sensor-physics",
+      "label": "correct",
+      "expect": { "hit": ["lighting", "distance-angle", "threshold-depends"], "missed": [] },
+      "note": "informal, spelling slips ('effecting', 'then'), lamps and mounting height",
+      "answer": "the numbers are different because there's more stuff effecting it then just the color. the competition hall probably has brighter or whiter lamps then our room which changes what the sensor sees, and if the sensor is mounted a little higher so the ball is further away the light coming back gets weaker really fast. so a hard coded 150 is risky, we tuned it for our room and the comp room gives totally different numbers for the exact same ball."
+    },
+    {
+      "id": "sensor-c5",
+      "sectionId": "theory-sensor-physics",
+      "label": "correct",
+      "expect": { "hit": ["lighting", "distance-angle", "threshold-depends"], "missed": [] },
+      "note": "precise; room glow plus geometry, shiny or bumpy plastic",
+      "answer": "Two things I'd blame: the light already in the room and the geometry. The venue lights add their own glow on top of what the piece sends back, and that glow is not the same as in our workshop. Then the gap between sensor and piece matters a lot since the returning light drops off quickly as you move away, and shiny or bumpy plastic or a sensor that's tipped sends some of the light off to the side. A single cutoff assumes the value only comes from the color, but it really comes from the color plus all of this, so it shifts when you change rooms."
+    },
+    {
+      "id": "sensor-c6",
+      "sectionId": "theory-sensor-physics",
+      "label": "correct",
+      "expect": { "hit": ["lighting", "distance-angle", "threshold-depends"], "missed": [] },
+      "note": "home-court-advantage comparison for the fixed cutoff",
+      "answer": "Our red number isn't just measuring the piece, it's measuring the piece in that particular room. Competition gyms usually have super bright ceiling lights while our lab is dimmer, and the sensor could also end up a few millimeters closer or farther, or at a slightly different tilt, after the robot gets bumped around. Any of that moves the reading. So 150 is kind of like a home-court advantage: it works where we set it and nowhere else is guaranteed."
+    },
+    {
+      "id": "sensor-p1",
+      "sectionId": "theory-sensor-physics",
+      "label": "partial",
+      "expect": { "hit": ["lighting"], "missed": ["distance-angle", "threshold-depends"] },
+      "note": "lighting only: dim yellow gym vs LED panels; no distance/angle, no threshold reasoning",
+      "answer": "The gym had dimmer lights than our build room, so less light was landing on the red piece in the first place. Our room has those big white LED panels on the ceiling and the gym was kind of yellowish and dark in the corners. The sensor works with light, so with less of it around the red number just comes out lower, like 110 instead of 200."
+    },
+    {
+      "id": "sensor-p2",
+      "sectionId": "theory-sensor-physics",
+      "label": "partial",
+      "expect": { "hit": ["distance-angle"], "missed": ["lighting", "threshold-depends"] },
+      "note": "distance/angle only: bumped bracket and glossy plastic; no room lights, no threshold",
+      "answer": "I think the main thing is how the sensor was mounted. At the competition our sensor bracket got bumped so it was sitting further from the game piece and kind of tilted, and when it's further away the light that bounces back drops off really fast. The plastic on their game pieces might also be glossier, so the light skips off to the side instead of going into the sensor."
+    },
+    {
+      "id": "sensor-p3",
+      "sectionId": "theory-sensor-physics",
+      "label": "partial",
+      "expect": { "hit": ["threshold-depends"], "missed": ["lighting", "distance-angle"] },
+      "note": "threshold only: one cutoff is untrustworthy, but no physical factor named",
+      "answer": "A fixed number like 150 is a bad idea because the reading isn't really a property of the ball by itself, it changes depending on where you are. Whatever worked at home can be way off somewhere else, so you shouldn't trust one cutoff. It's better to recalibrate at the event or use something more stable than one raw channel."
+    },
+
+    {
+      "id": "hsv-c1",
+      "sectionId": "theory-hsv-physics",
+      "label": "correct",
+      "expect": { "hit": ["rgb-absolute", "hue-ratio", "lighting-effect"], "missed": [] },
+      "note": "lemonade-recipe analogy for the ratio",
+      "answer": "RGB is just three counts of how much red, green and blue light hits the sensor, so they're basically brightness numbers. Hue is more like a lemonade recipe: it cares how much red there is compared to the green and blue, not the actual amounts. If you make a double batch it's the same lemonade. When the gym is darker all three counts shrink by about the same fraction, so the recipe and the hue stay almost the same, even though the RGB numbers drop a lot."
+    },
+    {
+      "id": "hsv-c2",
+      "sectionId": "theory-hsv-physics",
+      "label": "correct",
+      "expect": { "hit": ["rgb-absolute", "hue-ratio", "lighting-effect"], "missed": [] },
+      "note": "terse; percentages instead of ratio",
+      "answer": "R, G and B tell you the raw amount of each color of light, so a brighter room just makes all of them bigger. Hue only looks at which channel is bigger than the others and by how much, kind of like percentages. Dim the lights and every channel goes down, but the percentages barely move, so hue stays put while RGB doesn't."
+    },
+    {
+      "id": "hsv-c3",
+      "sectionId": "theory-hsv-physics",
+      "label": "correct",
+      "expect": { "hit": ["rgb-absolute", "hue-ratio", "lighting-effect"], "missed": [] },
+      "note": "song-volume analogy (volume = RGB, the song = hue)",
+      "answer": "Dimming the lights does to RGB what turning down the volume does to a song: still the same song, just quieter. The RGB values are the volume, they're literally how strong the red, green and blue light coming in is. Hue is the song itself, it's worked out from the balance between the three channels. Going from bright workshop lights to a dim gym makes every RGB number smaller, but the balance between them hardly changes, so the hue comes out about the same."
+    },
+    {
+      "id": "hsv-c4",
+      "sectionId": "theory-hsv-physics",
+      "label": "correct",
+      "expect": { "hit": ["rgb-absolute", "hue-ratio", "lighting-effect"], "missed": [] },
+      "note": "informal, grammar slips; 'red is double the green' example",
+      "answer": "RGB numbers is basically how bright each color is coming in, so if theres more light in the room they all go up and if theres less they all go down. Hue doesnt care how bright it is, it cares how the red, green and blue compare with each other, like red being double the green. So when the lighting changes all three move together and red is still about double the green, so the hue doesnt really change but the RGB values change alot."
+    },
+    {
+      "id": "hsv-c5",
+      "sectionId": "theory-hsv-physics",
+      "label": "correct",
+      "expect": { "hit": ["rgb-absolute", "hue-ratio", "lighting-effect"], "missed": [] },
+      "note": "darkened-photo analogy, 70/20/10 split",
+      "answer": "If you take a photo of a red shirt and make the photo darker, the shirt still looks red. Each RGB value is a count of light, so darkening drops red, green and blue all at once. Hue comes from the split between them, like the shirt is 70 percent red, 20 green and 10 blue, and darkening keeps that split. So between a bright shop and a dim gym R, G and B can fall by half but the hue lands on nearly the same angle."
+    },
+    {
+      "id": "hsv-c6",
+      "sectionId": "theory-hsv-physics",
+      "label": "correct",
+      "expect": { "hit": ["rgb-absolute", "hue-ratio", "lighting-effect"], "missed": [] },
+      "note": "40%-dimmer worked example; channels 'stack up against each other'",
+      "answer": "The raw channels just measure how strong the incoming light is, so if the room gets brighter or darker all of them follow along. Hue gets worked out from how the channels stack up against each other, basically which one is biggest and how far ahead it is. Say the gym lights are 40% dimmer: red, green and blue each lose around 40%, so they still line up the same way and the hue comes out the same, even though every raw number fell."
+    },
+    {
+      "id": "hsv-p1",
+      "sectionId": "theory-hsv-physics",
+      "label": "partial",
+      "expect": { "hit": ["rgb-absolute"], "missed": ["hue-ratio", "lighting-effect"] },
+      "note": "rgb-absolute only: RGB as amount of light; hue never mentioned",
+      "answer": "RGB values are measurements of how much light of each color is reaching the sensor. More light in the room means bigger numbers and a dark room gives small numbers. That's why our values were so much lower at competition, the gym was a lot darker than our shop so there just wasn't as much light coming into the sensor."
+    },
+    {
+      "id": "hsv-p2",
+      "sectionId": "theory-hsv-physics",
+      "label": "partial",
+      "expect": { "hit": ["hue-ratio"], "missed": ["rgb-absolute", "lighting-effect"] },
+      "note": "hue-ratio only: colour-wheel description; nothing on RGB or lighting change",
+      "answer": "Hue is an angle on the color wheel that comes from comparing the red, green and blue channels with each other. It depends on which channel is the largest and how the other two compare to it, so something where red is way above green and blue ends up near 0 degrees. Saturation is how vivid the color is and value is how light or dark."
+    },
+    {
+      "id": "hsv-p3",
+      "sectionId": "theory-hsv-physics",
+      "label": "partial",
+      "expect": { "hit": ["lighting-effect"], "missed": ["rgb-absolute", "hue-ratio"] },
+      "note": "lighting-effect only: observed hue held while RGB moved, never says why",
+      "answer": "When we brought the robot to the gym our RGB numbers were totally different from home, but the hue reading was almost exactly what we had in the shop, only about 5 degrees off. So hue just holds up way better when the room lights change, which is why we switched our code to check hue instead of red."
+    },
+
+    {
+      "id": "noise-c1",
+      "sectionId": "theory-noise",
+      "label": "correct",
+      "expect": { "hit": ["spike-reaction", "averaging", "value"], "missed": [] },
+      "note": "terse; 'watered down', about 10.7",
+      "answer": "If the code trusts the 3, the robot thinks the wall jumped right in front of it and will stop or turn way too early. A moving average mixes each new reading with the two before it, so one bad number gets watered down. At the 3: (15 + 14 + 3) / 3 = 32 / 3, which is about 10.7, still nowhere near 3."
+    },
+    {
+      "id": "noise-c2",
+      "sectionId": "theory-noise",
+      "label": "correct",
+      "expect": { "hit": ["spike-reaction", "averaging", "value"], "missed": [] },
+      "note": "online-game ping-spike analogy; bad value counts for a third",
+      "answer": "It's like a ping spike in an online game, one frame your ping says 900 and then it's back to normal. If our code believed the 3 cm reading it would freak out and think we're about to hit the wall, and maybe jump to the next state way early. With a moving average of 3 we add the newest reading to the last two and divide, so the weird one only counts for a third. 15 plus 14 plus 3 is 32, divided by 3 is 10.67. Lower than 15 but nowhere near the scary 3."
+    },
+    {
+      "id": "noise-c3",
+      "sectionId": "theory-noise",
+      "label": "correct",
+      "expect": { "hit": ["spike-reaction", "averaging", "value"], "missed": [] },
+      "note": "rambling, grammar slips; 'mixed in with good ones'",
+      "answer": "So the 3 is obviously a fake reading, the wall didnt really move 11 cm in one loop. if the robot acts on that one number it might slam on the brakes or switch to the next step of auto when its not actually close. A moving average fixes this because you dont use the newest reading by itself, you take the mean of it and the last couple readings, so the bad one gets mixed in with good ones and cant drag the result that far. for the 3 the window is 15, 14, 3 so 32 / 3 = 10.666 which rounds to 10.7."
+    },
+    {
+      "id": "noise-c4",
+      "sectionId": "theory-noise",
+      "label": "correct",
+      "expect": { "hit": ["spike-reaction", "averaging", "value"], "missed": [] },
+      "note": "speedometer/cruise-control analogy; ÷ and ≈ symbols",
+      "answer": "Imagine your speedometer flicked to 3 mph for a split second on the highway. If cruise control reacted to that, it would floor it for no reason. Same with the robot: acting on one bogus 3 means it thinks the wall is basically touching it and does something dumb like stopping short. A moving average fixes it by taking the mean of the newest value and the previous two, so one weird number only nudges things. At that spot it's 15 + 14 + 3 = 32, and 32 ÷ 3 ≈ 10.7, a little under 11."
+    },
+    {
+      "id": "noise-c5",
+      "sectionId": "theory-noise",
+      "label": "correct",
+      "expect": { "hit": ["spike-reaction", "averaging", "value"], "missed": [] },
+      "note": "short declarative sentences; 'one of three in the window'",
+      "answer": "Reacting to one reading is risky. The 3 would make the code believe an obstacle is 3 cm away, so it might change state or back up when nothing is there. A moving average takes the mean of the last few values. One wild number is only one of three in the window, so its effect shrinks to a third. Window of 3 at the bad reading: 15, 14 and 3 add to 32. 32 divided by 3 is 10.67 cm. Not perfect, but way less jumpy than 3."
+    },
+    {
+      "id": "noise-c6",
+      "sectionId": "theory-noise",
+      "label": "correct",
+      "expect": { "hit": ["spike-reaction", "averaging", "value"], "missed": [] },
+      "note": "class-grade analogy; value given as '32 over 3, about ten and two thirds'",
+      "answer": "Same idea as your grade in a class: one bad quiz doesn't drop your average down to that quiz score. If the robot reacted to the 3 by itself, it would think it was about to crash into the wall and do the wrong move, like stopping way before it's supposed to. With a window of 3 we average the reading with the two before it, so (15 + 14 + 3) / 3, which is 32 over 3, about ten and two thirds. The bad 3 gets pulled up by the normal readings around it."
+    },
+    {
+      "id": "noise-p1",
+      "sectionId": "theory-noise",
+      "label": "partial",
+      "expect": { "hit": ["spike-reaction", "averaging"], "missed": ["value"] },
+      "note": "spike + averaging; never computes the number",
+      "answer": "If the robot listens to that 3 it'll think the wall jumped right in front of it and probably stop or turn when it shouldn't. A moving average helps because it combines the newest reading with the ones right before it, so one strange number gets watered down instead of steering the robot. It just makes the whole signal a lot calmer and you stop getting random jerks."
+    },
+    {
+      "id": "noise-p2",
+      "sectionId": "theory-noise",
+      "label": "partial",
+      "expect": { "hit": ["spike-reaction"], "missed": ["averaging", "value"] },
+      "note": "spike-reaction only: what goes wrong; no averaging, no number",
+      "answer": "If the code reacts to that 3, the robot would think something is suddenly right in front of it. It could slam the brakes, back up, or jump to the next part of auto way too early, and that would probably wreck the whole run. The 3 doesn't make sense anyway since the readings on both sides of it are 14 and 15, so it's just a glitch."
+    },
+    {
+      "id": "noise-p3",
+      "sectionId": "theory-noise",
+      "label": "partial",
+      "expect": { "hit": ["averaging", "value"], "missed": ["spike-reaction"] },
+      "note": "averaging + value; never says what reacting to the spike would do",
+      "answer": "A moving average takes the last three readings and averages them, so a weird number gets mixed with normal ones and its effect is much smaller. At the 3 the window is 15, 14, 3, so the average is 32 / 3, about 10.7. The next two windows also come out to 10.7, and then it goes up to 13 once the 3 drops out of the window."
+    },
+
+    {
+      "id": "cl-c1",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "correct",
+      "expect": { "hit": ["open-loop", "closed-loop", "variation", "loop-flow"], "missed": [] },
+      "note": "GPS vs memorised-directions analogy",
+      "answer": "Open-loop is like memorizing 'drive 2 minutes then turn left' and never looking at a map. You set a power and a time and just trust it. Closed-loop is like having GPS: it keeps checking where you actually are, sees how far you are from where you want to be, and fixes the steering and speed, again and again. That matters because the battery is fresher in match 1 than in match 5 and the wheels can slip on the tiles, so the same command doesn't land in the same spot. The loop is information going around: the encoders read the wheels, that number goes to the code, the code sets the motor power, the motors move the robot, and the encoders read the new spot."
+    },
+    {
+      "id": "cl-c2",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "correct",
+      "expect": { "hit": ["open-loop", "closed-loop", "variation", "loop-flow"], "missed": [] },
+      "note": "terse, labelled lines",
+      "answer": "Open-loop: put the motors at some power for some time and hope it ends up in the right place, nothing checks. Closed-loop: read where the robot is, see how far that is from the goal, fix the power, do it again. Closed-loop wins because a low battery or slippy wheels change what the same command does. What goes around the loop is the position info: sensor reading into the code, code output to the motors, motors move the robot, and the sensor reads the new position."
+    },
+    {
+      "id": "cl-c3",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "correct",
+      "expect": { "hit": ["open-loop", "closed-loop", "variation", "loop-flow"], "missed": [] },
+      "note": "informal, grammar slips; dead wheels to control hub and back",
+      "answer": "open loop is when you just tell the robot drive at 0.5 for 2 seconds and it never actually looks at where it went. closed loop is better, the robot tracks its position with like odometry, checks how far off it is from the target and fixes it, and keeps doing that until its there. its more reliable because stuff changes every match, like the battery being lower or the field being dusty so the wheels slip. whats going around the loop is information, the dead wheels see the robot move and send that to the control hub, the hub figures out new power and sends it to the motors, the motors move the robot and then the dead wheels see that and it starts over."
+    },
+    {
+      "id": "cl-c4",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "correct",
+      "expect": { "hit": ["open-loop", "closed-loop", "variation", "loop-flow"], "missed": [] },
+      "note": "shower-knob analogy; arrow chain for the loop",
+      "answer": "A shower is a good example. Open-loop would be turning the knob to the same spot every day without ever feeling the water, you just assume it's fine. Closed-loop is sticking your hand in, noticing it's too cold, turning it a bit, and checking again. On a robot the open-loop way is a fixed power for a fixed time. The closed-loop way keeps reading an encoder, sees the gap to the target and shrinks it. That handles stuff like a half-dead battery or the robot being heavier after it grabs a sample. What travels around the loop is the measurement: encoder → code → motor power → the robot actually moves → encoder sees it."
+    },
+    {
+      "id": "cl-c5",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "correct",
+      "expect": { "hit": ["open-loop", "closed-loop", "variation", "loop-flow"], "missed": [] },
+      "note": "numbered and precise; battery getting weaker as the source",
+      "answer": "1) Open-loop just sends a command, like 50% power for 2 seconds, and nothing checks what really happened. 2) Closed-loop looks at the actual position, works out the error from the target, changes the motor power based on that error, and keeps doing it until the error is tiny. 3) It's more reliable because the robot isn't the same every run, the battery gets weaker as the match goes, so 50% power is slower later. 4) The thing going around the loop is information: the sensor's reading goes to the controller, the controller's output drives the motors, the motors push the robot, and the sensor picks up where it ended up."
+    },
+    {
+      "id": "cl-c6",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "correct",
+      "expect": { "hit": ["open-loop", "closed-loop", "variation", "loop-flow"], "missed": [] },
+      "note": "walking to a door with eyes shut vs open; eyes-brain-legs loop",
+      "answer": "Picture walking to the classroom door with your eyes shut by counting 20 steps. That's open-loop: a planned command and no check on where you really ended up. With your eyes open you keep glancing at the door, see you're drifting left, and step right, the whole way there. That's closed-loop, constantly checking and correcting. Stuff in the real world throws off counted steps, like a slippery floor, and for a robot it's wheel slip or a dying battery. The 'loop' is what your eyes see going to your brain, your brain telling your legs, your legs moving you, and your eyes seeing the new spot. On the robot that's sensor → code → motors → robot moves → sensor."
+    },
+    {
+      "id": "cl-p1",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "partial",
+      "expect": { "hit": ["open-loop", "closed-loop"], "missed": ["variation", "loop-flow"] },
+      "note": "open-loop + closed-loop; no source of variation and no physical loop path",
+      "answer": "Open-loop means the robot just does what it's told, like drive at half power for two seconds, and never checks if it actually got there. Closed-loop means it keeps looking at where it is, figures out how far off it is from the goal, and adjusts until it's right on target. So closed-loop is like aiming and re-aiming instead of throwing once and walking away."
+    },
+    {
+      "id": "cl-p2",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "partial",
+      "expect": { "hit": ["open-loop", "variation"], "missed": ["closed-loop", "loop-flow"] },
+      "note": "open-loop + variation; never describes the closed-loop fix or the loop",
+      "answer": "The problem with timed driving is the robot just runs a fixed power for a fixed time and never checks where it is. But the battery is never the same, at the start of a match it's like 13.5 volts and by the end it's way lower, so 0.5 power isn't the same speed. Wheels also slip on dusty tiles and the robot gets heavier when it's holding stuff. So you get a different distance every time."
+    },
+    {
+      "id": "cl-p3",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "partial",
+      "expect": { "hit": ["closed-loop", "loop-flow"], "missed": ["open-loop", "variation"] },
+      "note": "closed-loop + loop path; no open-loop contrast, no source of variation",
+      "answer": "In a closed-loop system the robot keeps fixing itself as it goes. The odometry pods measure how the robot moved, that position goes into the code, the code works out how far it still is from the target and sets new motor powers, the motors move the robot, and the pods measure again. It just keeps going around like that until the robot is sitting on the target."
+    },
+    {
+      "id": "cl-p4",
+      "sectionId": "theory-closed-loop-thinking",
+      "label": "partial",
+      "expect": { "hit": ["variation"], "missed": ["open-loop", "closed-loop", "loop-flow"] },
+      "note": "variation only: lists what changes run to run, describes neither approach",
+      "answer": "A robot never drives exactly the same way twice. The battery drains during the match, the tiles can be dusty in one spot and grippy in another, and when you pick up a game piece the robot gets heavier. All of that changes how far you go for the same motor power, so you can't count on things being identical every run."
+    },
+
+    {
+      "id": "ol-c1",
+      "sectionId": "theory-open-loop",
+      "label": "correct",
+      "expect": { "hit": ["battery", "friction-slip-weight", "no-feedback"], "missed": [] },
+      "note": "power as a share of the battery; dusty mat; 'nothing is checking'",
+      "answer": "0.5 power is a share of whatever the battery is putting out, so a fresh battery at the start of the day drives faster than a tired one after a few matches. The floor matters too, a dusty mat lets the wheels spin a little, and if the robot is carrying a game piece it's heavier and slower. The real issue is the robot is only counting time, nothing is checking how far it actually went, so it can't fix it."
+    },
+    {
+      "id": "ol-c2",
+      "sectionId": "theory-open-loop",
+      "label": "correct",
+      "expect": { "hit": ["battery", "friction-slip-weight", "no-feedback"], "missed": [] },
+      "note": "'drive for 2 minutes' car-directions analogy",
+      "answer": "It's like telling someone 'drive for 2 minutes' and expecting them to end up at the same house every time. Traffic, hills and how much junk is in the trunk change where you end up. For the robot, a drained battery means less speed at the same 0.5, and the wheels grip differently on clean tiles versus dirty ones. And since the code never finds out how far it's gone, it just stops when the timer runs out, wherever that is."
+    },
+    {
+      "id": "ol-c3",
+      "sectionId": "theory-open-loop",
+      "label": "correct",
+      "expect": { "hit": ["battery", "friction-slip-weight", "no-feedback"], "missed": [] },
+      "note": "terse; 'only watching the clock'",
+      "answer": "Same power, different results. A lower battery gives the motors less voltage so they spin slower. Wheels slipping or a heavier robot also cut the distance. And the code never finds out how far it really went because it's only watching the clock, so it can't make up for any of that."
+    },
+    {
+      "id": "ol-c4",
+      "sectionId": "theory-open-loop",
+      "label": "correct",
+      "expect": { "hit": ["battery", "friction-slip-weight", "no-feedback"], "missed": [] },
+      "note": "informal, no apostrophes; 'encoders looking at the wheels'",
+      "answer": "the distance changes because the battery isnt always at full charge, when it gets lower the motors go slower even tho you said 0.5. also the field tiles might be slippery or have dust on them so the wheels spin out some and you lose distance. whats missing is any kind of check, the robot doesnt know where it is, it just runs for 2 seconds and stops. if it had encoders looking at the wheels it could see it came up short and keep going."
+    },
+    {
+      "id": "ol-c5",
+      "sectionId": "theory-open-loop",
+      "label": "correct",
+      "expect": { "hit": ["battery", "friction-slip-weight", "no-feedback"], "missed": [] },
+      "note": "bike analogy: tired legs = battery, gravel = floor, eyes closed = no check",
+      "answer": "Think of riding a bike for exactly 2 minutes with your eyes closed, pedaling the same. Some days your legs are tired, some days there's wind or gravel, and you end up somewhere different. The robot's legs are the battery, which loses voltage as the match goes on, so 0.5 isn't the same speed every time. The gravel is the floor and the wheels sliding, or the robot being heavier with a sample. And the eyes-closed part is the real problem: nobody is watching how far you actually went, so there's no way to fix it."
+    },
+    {
+      "id": "ol-c6",
+      "sectionId": "theory-open-loop",
+      "label": "correct",
+      "expect": { "hit": ["battery", "friction-slip-weight", "no-feedback"], "missed": [] },
+      "note": "precise, two causes plus 'nothing reports back the distance'",
+      "answer": "Two things change between runs even if the code is identical. First, the battery runs down during a match, and 0.5 means half of what the battery has right now, so the motors get less and turn slower. Second, the robot doesn't always get the same grip, the wheels can skid on a dusty tile, or the extra weight of a game piece slows it down. Since nothing on the robot reports back the distance driven, the program has no idea it came up short and can't correct anything."
+    },
+    {
+      "id": "ol-p1",
+      "sectionId": "theory-open-loop",
+      "label": "partial",
+      "expect": { "hit": ["battery"], "missed": ["friction-slip-weight", "no-feedback"] },
+      "note": "battery only: voltage sag over a match",
+      "answer": "The battery is the big one. At the start of a match it's around 13 volts, and after a couple minutes of driving it can sag to 12 or lower. 0.5 power is half of whatever the battery has right now, so the same command gives a slower speed later on, and in 2 seconds the robot covers less ground."
+    },
+    {
+      "id": "ol-p2",
+      "sectionId": "theory-open-loop",
+      "label": "partial",
+      "expect": { "hit": ["friction-slip-weight"], "missed": ["battery", "no-feedback"] },
+      "note": "friction/slip/weight only: tiles and carried load",
+      "answer": "The surface the robot drives on is never exactly the same. Some tiles are dusty and some are clean, so sometimes the wheels grip and sometimes they slide a little. And if the robot has picked up a game element it's carrying more weight, so it takes longer to get up to speed. All of that changes how far the robot gets in those 2 seconds."
+    },
+    {
+      "id": "ol-p3",
+      "sectionId": "theory-open-loop",
+      "label": "partial",
+      "expect": { "hit": ["no-feedback"], "missed": ["battery", "friction-slip-weight"] },
+      "note": "no-feedback only: a timer with nothing checking; no physical cause named",
+      "answer": "The robot doesn't actually know how far it went. Running 0.5 for 2 seconds is just a timer, nothing on the robot checks the distance, so if it comes up short or goes too far the code has no idea and can't do anything about it. You need encoders or some sensor so it can see where it is and correct itself."
+    },
+
+    {
+      "id": "pid-c1",
+      "sectionId": "theory-pid-physics",
+      "label": "correct",
+      "expect": { "hit": ["stiff-pull", "overshoot", "oscillation"], "missed": [] },
+      "note": "super-tight bungee-cord analogy",
+      "answer": "A high kP is like hooking the robot to the target with a super tight bungee cord. Even when the robot is only a little bit away the cord tugs it hard, so it speeds up a ton. By the time it gets to the target it's moving way too fast to brake in time, so it flies right by. Then the cord drags it back the other way and the same thing happens again. It just keeps swinging back and forth around the target, oscillating, until something slows it down."
+    },
+    {
+      "id": "pid-c2",
+      "sectionId": "theory-pid-physics",
+      "label": "correct",
+      "expect": { "hit": ["stiff-pull", "overshoot", "oscillation"], "missed": [] },
+      "note": "the known failing example: slams full power, charges at the target",
+      "answer": "When kP is too high the controller basically slams full power into the motors and the robot charges at the target really fast, even when it's pretty close. It has so much speed built up that it can't stop right on the target and rolls past it. Now it's on the other side, so the controller slams it back the other way, and it keeps rocking back and forth like that. That back-and-forth is oscillation."
+    },
+    {
+      "id": "pid-c3",
+      "sectionId": "theory-pid-physics",
+      "label": "correct",
+      "expect": { "hit": ["stiff-pull", "overshoot", "oscillation"], "missed": [] },
+      "note": "terse; tight spring 'tug', misspelled 'oscilation'",
+      "answer": "With a spring that tight, even a tiny error gives a big tug, so the robot rushes at the target. It's still going fast when it gets there and its momentum carries it past. Then it gets tugged back hard, goes past again the other way, and keeps going back and forth. That's called oscilation, and it can take forever to settle down."
+    },
+    {
+      "id": "pid-c4",
+      "sectionId": "theory-pid-physics",
+      "label": "correct",
+      "expect": { "hit": ["stiff-pull", "overshoot", "oscillation"], "missed": [] },
+      "note": "parking a car by flooring it; ping-pongs around the spot",
+      "answer": "Say you tried to park your car by flooring the gas any time you're not exactly in the spot. You'd go zooming toward the spot, and since a car can't stop instantly you'd end up past it, then you'd floor it in reverse and end up past it the other way. A high kP spring does that to the robot. It pulls way harder than it needs to, the robot builds up a bunch of speed, overshoots, and then ping-pongs around the target instead of settling. That's oscillating."
+    },
+    {
+      "id": "pid-c5",
+      "sectionId": "theory-pid-physics",
+      "label": "correct",
+      "expect": { "hit": ["stiff-pull", "overshoot", "oscillation"], "missed": [] },
+      "note": "physics-precise; mass, error flips sign, wobbling around the setpoint",
+      "answer": "kP sets how strongly the robot gets pulled toward the target for each inch of error. If it's too big, the pull is huge even when the error is small, so the robot picks up a lot of speed all the way in. The robot has mass, so it can't go from fast to zero instantly and it coasts beyond the target. Once it's past, the error flips sign and the same oversized pull drags it back and past again. It ends up wobbling around the setpoint, which is called oscillation."
+    },
+    {
+      "id": "pid-c6",
+      "sectionId": "theory-pid-physics",
+      "label": "correct",
+      "expect": { "hit": ["stiff-pull", "overshoot", "oscillation"], "missed": [] },
+      "note": "slingshot band / pendulum analogy",
+      "answer": "Imagine the spring is a really tight slingshot band tied to the target. The robot gets launched at the target super fast because the band is pulling so hard. It doesn't slow down enough, so it blows right through the target and keeps going. Then the band pulls it back and it launches past on the other side too. It wiggles back and forth like a pendulum. The name for that is oscillation."
+    },
+    {
+      "id": "pid-p1",
+      "sectionId": "theory-pid-physics",
+      "label": "partial",
+      "expect": { "hit": ["stiff-pull"], "missed": ["overshoot", "oscillation"] },
+      "note": "stiff-pull only: hard pull and jerky start; nothing about ending up past or swinging",
+      "answer": "With a big kP the spring is super tight, so the robot gets pulled really hard toward the target even when it's only a couple inches away. The motors are basically at full power almost the whole time and the robot jerks forward really fast, which is rough on the drivetrain and can make the wheels slip on the tiles."
+    },
+    {
+      "id": "pid-p2",
+      "sectionId": "theory-pid-physics",
+      "label": "partial",
+      "expect": { "hit": ["overshoot"], "missed": ["stiff-pull", "oscillation"] },
+      "note": "overshoot only: momentum carries it past; no cause, no back-and-forth",
+      "answer": "The robot ends up past the target because it's still moving fast when it gets there. It has momentum, and the motors can't stop all that weight instantly, so it rolls a few inches beyond where it was supposed to stop. That's why on the field you see it end up over the line every time instead of right on it."
+    },
+    {
+      "id": "pid-p3",
+      "sectionId": "theory-pid-physics",
+      "label": "partial",
+      "expect": { "hit": ["oscillation"], "missed": ["stiff-pull", "overshoot"] },
+      "note": "oscillation only: names and describes the wobble; no pull, no momentum",
+      "answer": "When kP is too high the robot won't sit still at the target, it keeps going back and forth around it, like a pendulum or a car with bad shocks bouncing up and down. That motion is called oscillation, and it can go on for a while before the robot finally settles, or sometimes it just never settles at all."
+    },
+
+    {
+      "id": "odo-c1",
+      "sectionId": "theory-odometry",
+      "label": "correct",
+      "expect": { "hit": ["heading-formula", "heading-drift", "position-drift"], "missed": [] },
+      "note": "formula in plain words; small misses pile up; steps go sideways",
+      "answer": "The heading comes from comparing the two side wheels: you take how far the right one rolled minus how far the left one rolled and divide by the distance between them. If that distance is set 2mm too big you're dividing by too much, so every little turn the robot makes shows up smaller than it really was, and those small misses pile up over 100 inches. Then each bit of forward motion gets added in the direction the robot thinks it's facing, so if that angle is off every step goes slightly sideways and the x, y slowly curves off the real line."
+    },
+    {
+      "id": "odo-c2",
+      "sectionId": "theory-odometry",
+      "label": "correct",
+      "expect": { "hit": ["heading-formula", "heading-drift", "position-drift"], "missed": [] },
+      "note": "terse; formula written out, cos and sin",
+      "answer": "Heading change = (right − left) / track width. A track width that's too wide shrinks every heading change, so the robot thinks it turned less than it did and the error keeps adding up. Since x and y get stepped forward using cos and sin of that heading, a wrong angle sends each step a little off to the side, and the position drifts even on a straight line."
+    },
+    {
+      "id": "odo-c3",
+      "sectionId": "theory-odometry",
+      "label": "correct",
+      "expect": { "hit": ["heading-formula", "heading-drift", "position-drift"], "missed": [] },
+      "note": "rambling; game-minimap arrow analogy for the slanted trail",
+      "answer": "So the two dead wheels are on the left and right, and when the robot turns one rolls more than the other. The code takes that difference and divides it by how far apart the wheels are to get the angle. If you tell it the wheels are farther apart than they really are, the angle it calculates is always a little too small, and over a long drive those tiny misses add up so the robot's idea of which way it's facing slowly gets off. Then it uses that angle to place each step in x and y. It's like if your minimap arrow was a few degrees off, the map would draw your trail at a slant even though you walked straight."
+    },
+    {
+      "id": "odo-c4",
+      "sectionId": "theory-odometry",
+      "label": "correct",
+      "expect": { "hit": ["heading-formula", "heading-drift", "position-drift"], "missed": [] },
+      "note": "informal, slips ('to big', 'its'); each move 'put at a slant'",
+      "answer": "heading is figured out by taking the right wheel distance minus the left wheel distance and dividing it by the track width, which is how far apart the 2 wheels are. if the track width is 2mm to big then every heading change comes out a bit smaller than real, so the heading the robot thinks it has slowly gets more and more wrong. this matters for x and y because the robot adds up its position by going forward in whatever direction it thinks its pointing, so a wrong heading means each little move gets put at a slant and the position wanders off to the side even if the robot really went straight."
+    },
+    {
+      "id": "odo-c5",
+      "sectionId": "theory-odometry",
+      "label": "correct",
+      "expect": { "hit": ["heading-formula", "heading-drift", "position-drift"], "missed": [] },
+      "note": "precise; notes a straight drive still has tiny wiggles to under-count",
+      "answer": "Heading is the difference between the right and left wheel travel divided by the spacing between the wheels. On a straight drive that difference is close to zero but not exactly, because the robot wiggles and corrects a little. With the spacing set too wide, each of those tiny angle changes gets divided by too much and comes out undersized, so the estimate stops matching the real angle and the mismatch grows the farther it drives. The position update moves the estimate forward along that estimated angle, so a few degrees of error turns every forward chunk into a partly sideways one and the reported path bends away from the true straight line."
+    },
+    {
+      "id": "odo-c6",
+      "sectionId": "theory-odometry",
+      "label": "correct",
+      "expect": { "hit": ["heading-formula", "heading-drift", "position-drift"], "missed": [] },
+      "note": "'under-counts every turn'; steps start angling off",
+      "answer": "The robot figures out how much it turned by looking at how much more one dead wheel spun than the other, then dividing that by the gap between the wheels. Make the gap 2mm too big and it under-counts every turn, a little bit each time. After 100 inches the heading it believes is noticeably different from where it's really pointed. And since every new x, y position is found by stepping forward in the direction it believes it's facing, the steps start angling off and the reported position slides sideways from the actual path."
+    },
+    {
+      "id": "odo-p1",
+      "sectionId": "theory-odometry",
+      "label": "partial",
+      "expect": { "hit": ["heading-formula"], "missed": ["heading-drift", "position-drift"] },
+      "note": "heading-formula only: the subtraction and division, then stops",
+      "answer": "The heading is found from the two parallel dead wheels. When the robot turns, one wheel rolls farther than the other, so you subtract the left distance from the right distance and divide by the track width to get how many radians it turned. That's why you have to measure the track width really carefully when you set up odometry."
+    },
+    {
+      "id": "odo-p2",
+      "sectionId": "theory-odometry",
+      "label": "partial",
+      "expect": { "hit": ["heading-drift"], "missed": ["heading-formula", "position-drift"] },
+      "note": "heading-drift only: under-reported turns stack up; no formula, no x/y",
+      "answer": "If the track width is too big, the robot thinks it turned less than it actually did, every single time. Those little errors stack up over the whole 100 inches, so by the end the heading it reports can be a few degrees off from where it's really facing. That's probably why the heading on our robot always seemed to slowly creep."
+    },
+    {
+      "id": "odo-p3",
+      "sectionId": "theory-odometry",
+      "label": "partial",
+      "expect": { "hit": ["position-drift"], "missed": ["heading-formula", "heading-drift"] },
+      "note": "position-drift only: each chunk split into x and y along a wrong angle",
+      "answer": "The robot tracks x and y by taking each small chunk of forward movement and splitting it into an x part and a y part using the angle it thinks it's at. So if that angle is off, every chunk gets pointed a bit to the side, and even when the robot really drives straight the position on the screen bends off and ends up inches away from the real spot."
+    },
+
+    {
+      "id": "bez-c1",
+      "sectionId": "theory-bezier",
+      "label": "correct",
+      "expect": { "hit": ["endpoints", "arc-direction", "why-curve"], "missed": [] },
+      "note": "rainbow shape, peak near y = 60, swings over an obstacle",
+      "answer": "It starts at (24, 24) and finishes at (120, 24), so both ends are at the same height. The control point at (72, 96) is way above the middle, so the path bends up like a rainbow, but it never actually gets to (72, 96), it only leans in that direction and tops out around y = 60. You'd pick this over a straight line if something is sitting in the middle between the two points, the curve swings over it and the robot doesn't have to stop and turn."
+    },
+    {
+      "id": "bez-c2",
+      "sectionId": "theory-bezier",
+      "label": "correct",
+      "expect": { "hit": ["endpoints", "arc-direction", "why-curve"], "missed": [] },
+      "note": "terse; control point pulls 'kind of like gravity'",
+      "answer": "Starts at (24,24), ends at (120,24). It bends up toward (72,96) in a smooth hump, but the robot never touches that point, the control point just pulls the curve toward it kind of like gravity. Good if you need to dodge something in the middle, or just want to keep moving instead of stopping to turn."
+    },
+    {
+      "id": "bez-c3",
+      "sectionId": "theory-bezier",
+      "label": "correct",
+      "expect": { "hit": ["endpoints", "arc-direction", "why-curve"], "missed": [] },
+      "note": "rambling, slips; answers the question with 'doesn't go through the control point'",
+      "answer": "The robot would start at (24, 24) and end up at (120, 24) so its going straight across in x, but the path isnt a straight line. Because the control point is up at (72, 96) the curve gets bent upwards toward it, kind of like a hill, but it doesn't go through the control point, it just gets pulled up towards it and the top of the hill ends up lower than 96. One reason to do this is if theres a structure or another robot in the way around (72, 24), you can go over it, and the robot also doesn't have to slow way down for a sharp turn."
+    },
+    {
+      "id": "bez-c4",
+      "sectionId": "theory-bezier",
+      "label": "correct",
+      "expect": { "hit": ["endpoints", "arc-direction", "why-curve"], "missed": [] },
+      "note": "curving soccer-kick analogy",
+      "answer": "It's kind of like kicking a soccer ball with spin on it. The ball leaves your foot at (24, 24) and lands at (120, 24), but in between it swerves up toward (72, 96) without ever getting there, it's more like that point is tugging on it from far away. So the path is one smooth bend that rises in y and comes back down. A reason to use it: if there's a pole or another robot on the straight-line path, the curve goes around it, and the robot can keep its speed the whole way instead of stopping and turning."
+    },
+    {
+      "id": "bez-c5",
+      "sectionId": "theory-bezier",
+      "label": "correct",
+      "expect": { "hit": ["endpoints", "arc-direction", "why-curve"], "missed": [] },
+      "note": "math-precise; t = 0 and t = 1 endpoints, apex (72, 60) at t = 0.5",
+      "answer": "At t = 0 the curve is at the start pose (24, 24) and at t = 1 it's at the end pose (120, 24). Because the control point is above the midpoint, the curve bulges in the +y direction. It doesn't reach (72, 96) though: for a quadratic curve the highest point is at t = 0.5, which works out to (72, 60), so it only gets a bit more than halfway up. Reason to use it: the robot can follow one continuous arc around something blocking the middle instead of driving, stopping, turning, and driving again."
+    },
+    {
+      "id": "bez-c6",
+      "sectionId": "theory-bezier",
+      "label": "correct",
+      "expect": { "hit": ["endpoints", "arc-direction", "why-curve"], "missed": [] },
+      "note": "direct answer 'no, it doesn't pass through the control point'; control point as a guide",
+      "answer": "It begins at (24, 24) and stops at (120, 24). The curve swings up toward the point at (72, 96), but no, it doesn't pass through the control point. The control point is more like a guide that tells the curve which way to bend and how much. So you get a smooth arch that goes up and comes back down. You'd want this if a straight line would run the robot into something, or so the robot isn't slamming on the brakes for a corner."
+    },
+    {
+      "id": "bez-p1",
+      "sectionId": "theory-bezier",
+      "label": "partial",
+      "expect": { "hit": ["endpoints"], "missed": ["arc-direction", "why-curve"] },
+      "note": "endpoints only: where it starts and ends; nothing on shape or why",
+      "answer": "The curve starts at the start pose (24, 24) and finishes at the end pose (120, 24), which is 96 inches to the right at the same y. Those two points are always on the path, because the curve begins at the first point and ends at the last one no matter where the control point is. The control point only changes what happens in between."
+    },
+    {
+      "id": "bez-p2",
+      "sectionId": "theory-bezier",
+      "label": "partial",
+      "expect": { "hit": ["arc-direction"], "missed": ["endpoints", "why-curve"] },
+      "note": "arc-direction only: bulges up toward the control point, peak about y = 60; no endpoints, no reason",
+      "answer": "The control point at (72, 96) is way above the line from start to finish, so the curve bulges up toward it. It never actually reaches (72, 96) though, the curve just leans that way and the peak is only around y = 60. The higher you put the control point, the taller the bump gets, and moving it left or right shifts where the bump is."
+    },
+    {
+      "id": "bez-p3",
+      "sectionId": "theory-bezier",
+      "label": "partial",
+      "expect": { "hit": ["why-curve"], "missed": ["endpoints", "arc-direction"] },
+      "note": "why-curve only: generic benefits of curves; this curve never described",
+      "answer": "Curves are better than straight lines because the robot doesn't have to come to a stop at every corner and turn in place, which wastes a lot of time in auto. With a curve it can keep moving the whole time and the motion looks way smoother. You can also bend the path around stuff on the field so you don't run into other robots."
+    },
+
+    {
+      "id": "tun-c1",
+      "sectionId": "theory-tuning",
+      "label": "correct",
+      "expect": { "hit": ["steady-state", "integral-feedforward", "kp-risk"], "missed": [] },
+      "note": "feedforward as cancelling the arm's weight; 0.05 times 8",
+      "answer": "That's steady-state error. The P term only pushes based on how far off the arm is, and 8 degrees is a small error, so 0.05 times 8 is barely any power, not enough to hold up a heavy arm against gravity. I'd add a feedforward term, basically a constant bit of power that cancels the arm's weight (the anti-gravity part), so P only has to handle the small corrections. Just turning kP way up might close the gap but it would make the arm fly past the target and wobble."
+    },
+    {
+      "id": "tun-c2",
+      "sectionId": "theory-tuning",
+      "label": "correct",
+      "expect": { "hit": ["steady-state", "integral-feedforward", "kp-risk"], "missed": [] },
+      "note": "terse; integral as someone getting more and more impatient",
+      "answer": "It's stuck because near the target the error is small, so P only gives a weak push and gravity on the arm wins, that's steady-state error. Adding I helps: it keeps adding up the error while the arm sits short, so the push gets bigger and bigger until it moves, like someone getting more and more impatient. Making kP huge instead would make the arm swing past the target and shake."
+    },
+    {
+      "id": "tun-c3",
+      "sectionId": "theory-tuning",
+      "label": "correct",
+      "expect": { "hit": ["steady-state", "integral-feedforward", "kp-risk"], "missed": [] },
+      "note": "rambling, no apostrophes; output worked out as 0.4; kF or kI",
+      "answer": "this is called steady state error, the arm gets close and then just sits there 8 degrees low. thats because P is error times kP and when the error is only 8 the output is like 0.4 which isnt enough to fight the weight of the arm so it just hangs there. you could add kF which is like anti gravity, a base power that holds the arm up all the time so the PID doesnt have to. or add some kI which slowly builds up power the longer its off. you shouldnt just make kP bigger because then the arm gets yanked up too fast, goes past the target and bounces around."
+    },
+    {
+      "id": "tun-c4",
+      "sectionId": "theory-tuning",
+      "label": "correct",
+      "expect": { "hit": ["steady-state", "integral-feedforward", "kp-risk"], "missed": [] },
+      "note": "holding-a-heavy-backpack analogy for feedforward",
+      "answer": "Think of holding a heavy backpack out at arm's length. A tiny bit of effort isn't enough, you need a steady base amount of effort just to keep it up. P alone gives effort based on how far off the arm is, and 8 degrees off means a small effort that loses to gravity, so it settles short (steady-state error). The fix is feedforward, giving the motor that steady base power all the time, plus maybe a little integral that grows if it's still low after a while. If you only raise kP, the arm will probably shoot past the target and jitter up and down."
+    },
+    {
+      "id": "tun-c5",
+      "sectionId": "theory-tuning",
+      "label": "correct",
+      "expect": { "hit": ["steady-state", "integral-feedforward", "kp-risk"], "missed": [] },
+      "note": "precise; compares integral with gravity feedforward and prefers feedforward",
+      "answer": "The arm stalls 8° short because there P's output is only kP times 8, about 0.4, and that's balanced out by the arm's weight, so nothing moves. That's steady-state error. Two fixes: an integral term that adds up error over time, so the longer the arm sits short the harder it pushes, or a gravity feedforward that supplies the holding power directly. Feedforward is cleaner for a heavy arm because gravity is always there and you can measure how much power it takes to hold. Raising kP alone would shrink the gap but swap it for overshoot and oscillation around the target."
+    },
+    {
+      "id": "tun-c6",
+      "sectionId": "theory-tuning",
+      "label": "correct",
+      "expect": { "hit": ["steady-state", "integral-feedforward", "kp-risk"], "missed": [] },
+      "note": "little-brother-and-chores analogy for the integral",
+      "answer": "It's like asking your little brother to take out the trash. If you only push hard when he's really far from doing it, then when he's almost done you barely say anything and he never finishes. P works like that: close to the target the push is tiny and the arm's weight holds it 8 degrees low, which is the steady state error. Integral is the version of you that gets more annoyed every second it's not done, so the push keeps growing until the arm makes it. If you just raised kP, the arm would get shoved too hard and swing past, then go back and forth."
+    },
+    {
+      "id": "tun-p1",
+      "sectionId": "theory-tuning",
+      "label": "partial",
+      "expect": { "hit": ["steady-state"], "missed": ["integral-feedforward", "kp-risk"] },
+      "note": "steady-state only: names it and explains why P is too weak; no fix, no kP risk",
+      "answer": "This is steady state error. The arm is heavy, and when it's only 8 degrees away the P term is so small that the motor can't push hard enough to lift it the rest of the way, so it just hangs there short of the target forever. P only gets strong when the error is big, and here it isn't."
+    },
+    {
+      "id": "tun-p2",
+      "sectionId": "theory-tuning",
+      "label": "partial",
+      "expect": { "hit": ["integral-feedforward"], "missed": ["steady-state", "kp-risk"] },
+      "note": "integral-feedforward only: what to add, not why it's stuck or why kP is risky",
+      "answer": "I'd add a feedforward term, which is a fixed amount of power that's always applied to hold the arm up, kind of like anti-gravity. Then I'd maybe add a small integral term that slowly grows over time if the arm still isn't where it should be. Those two together are usually what fixes a lift that sags."
+    },
+    {
+      "id": "tun-p3",
+      "sectionId": "theory-tuning",
+      "label": "partial",
+      "expect": { "hit": ["kp-risk"], "missed": ["steady-state", "integral-feedforward"] },
+      "note": "kp-risk only: why raising kP is dangerous, nothing else",
+      "answer": "You shouldn't just keep raising kP. A bigger kP makes the controller way more aggressive, so the arm would whip up toward the target, fly past it, and then swing back and forth before it settles. On a heavy arm that could also slam it into the hard stop and break something."
+    },
+
+    {
+      "id": "sci-c1",
+      "sectionId": "theory-scientific-debugging",
+      "label": "correct",
+      "expect": { "hit": ["hardware", "config", "input", "tests"], "missed": [] },
+      "note": "numbered and terse; reseat cable, compare spelling, gamepad icon",
+      "answer": "1. Hardware: the motor cable is loose or in the wrong port on the hub. Test: reseat the cable, or move it to a port where we know a motor works and see if it spins. 2. Config: the motor name in the robot configuration doesn't match the name the code asks for. Test: open the configuration on the Driver Hub and compare the spelling letter by letter with the code. 3. Input: the gamepad isn't set as gamepad 1, so pressing A does nothing. Test: check that the little gamepad icon on the Driver Hub lights up when I press buttons, or re-pair it with Start + A."
+    },
+    {
+      "id": "sci-c2",
+      "sectionId": "theory-scientific-debugging",
+      "label": "correct",
+      "expect": { "hit": ["hardware", "config", "input", "tests"], "missed": [] },
+      "note": "rambling; closes with 'none of this needs you to change the code' (echoes the question's constraint)",
+      "answer": "First guess is something physical, like the motor wire came unplugged or the motor burned out. I'd plug the arm motor into a different port that we know works, or plug a known good motor into the arm's port, and see which one runs. Second guess is the config, maybe someone typed 'armmotor' in the setup but the code says 'arm_motor'. You can just open the active configuration and read the names. Third guess is the controller, maybe it's paired as the second driver or not paired at all, so the A press never gets to the robot. Watch the driver station screen while pressing A to see if the gamepad shows activity. None of this needs you to change the code."
+    },
+    {
+      "id": "sci-c3",
+      "sectionId": "theory-scientific-debugging",
+      "label": "correct",
+      "expect": { "hit": ["hardware", "config", "input", "tests"], "missed": [] },
+      "note": "car-that-will-not-start analogy; REV Hardware Client motor test",
+      "answer": "Same as when a car won't start: is the battery dead, is it the right key, are you even pushing the right pedal. For the arm: (1) maybe the motor or its plug is bad. I'd run the motor on a different port, or spin it with the REV Hardware Client on a laptop. (2) Maybe the name doesn't match, like the config says 'Arm' and the code says 'arm', so the code is looking for something that isn't there. I'd compare them side by side. (3) Maybe the gamepad isn't registered as player 1. I'd watch the gamepad indicator on the Driver Hub while pressing buttons, and press Start+A to assign it."
+    },
+    {
+      "id": "sci-c4",
+      "sectionId": "theory-scientific-debugging",
+      "label": "correct",
+      "expect": { "hit": ["hardware", "config", "input", "tests"], "missed": [] },
+      "note": "informal, lowercase 'hypothesis 1/2/3'",
+      "answer": "hypothesis 1 is its a hardware problem, like the wire from the motor to the control hub is loose or broken. to test it id swap the wire to a different motor port or try a different motor and see if it moves. hypothesis 2 is the name is wrong, so whatever the motor is called in the config doesnt match what the code is looking for. i would go into the config on the driver hub, look at the name and compare it to the code. hypothesis 3 is the gamepad, maybe its not connected or its connected as gamepad 2. you can see that on the driver station screen by the gamepad icon, and test by pressing buttons and watching it."
+    },
+    {
+      "id": "sci-c5",
+      "sectionId": "theory-scientific-debugging",
+      "label": "correct",
+      "expect": { "hit": ["hardware", "config", "input", "tests"], "missed": [] },
+      "note": "precise; cable swap with a drive motor, existing telemetry of gamepad1.a",
+      "answer": "Three separate guesses. Electrical: the arm motor's power cable isn't seated, or that port on the hub is fried. I'd swap it with a drive motor's cable and see if the arm now moves when I push the drive stick. Configuration: the device name on the Driver Hub doesn't line up with the string in hardwareMap.get, or it's set to the wrong port number. I'd open Configure Robot and check both the name and the port listed for that motor. Input: the gamepad isn't the one bound to gamepad1. If our TeleOp already shows gamepad1.a on telemetry, I'd watch whether it flips to true when I press A; if it never changes, the press isn't arriving."
+    },
+    {
+      "id": "sci-c6",
+      "sectionId": "theory-scientific-debugging",
+      "label": "correct",
+      "expect": { "hit": ["hardware", "config", "input", "tests"], "missed": [] },
+      "note": "lamp-will-not-turn-on analogy, three linked or-clauses",
+      "answer": "Kind of like a lamp not turning on: bulb's dead, it's unplugged, or you're flipping the wrong switch. The robot version: the motor could be dead or its cable slipped out of the hub, which I'd check by moving the cable to another port or hooking up a motor I know works. Or the motor is named something different in the robot setup than in the code, so I'd open the setup on the Driver Hub and compare the two. Or the gamepad isn't paired as driver 1 and the robot never hears the A button, so I'd press Start+A on it and look for it to show up as user 1 on the screen."
+    },
+    {
+      "id": "sci-p1",
+      "sectionId": "theory-scientific-debugging",
+      "label": "partial",
+      "expect": { "hit": ["hardware", "tests"], "missed": ["config", "input"] },
+      "note": "hardware + tests: only the wiring hypothesis, tested without code",
+      "answer": "Honestly I'd bet on the wiring. The arm motor cable might have come loose when we were working on the robot, or it could be plugged into the wrong port on the hub. I'd first push the connector in to make sure it's seated, then try moving the cable to another port, and if that still doesn't work I'd swap in a spare motor to see if the motor itself died."
+    },
+    {
+      "id": "sci-p2",
+      "sectionId": "theory-scientific-debugging",
+      "label": "partial",
+      "expect": { "hit": ["config", "input"], "missed": ["hardware", "tests"] },
+      "note": "config + input hypotheses; no hardware idea and no tests",
+      "answer": "Two things I'd suspect. The first is the configuration: if the name of the arm motor in the Driver Hub configuration isn't spelled exactly like the name in the code, the code won't find the motor. The second is the gamepad: if the controller isn't paired as gamepad 1, or someone mapped the arm to a different button, pressing A just won't do anything for the arm."
+    },
+    {
+      "id": "sci-p3",
+      "sectionId": "theory-scientific-debugging",
+      "label": "partial",
+      "expect": { "hit": ["input"], "missed": ["hardware", "config", "tests"] },
+      "note": "input only: one gamepad hypothesis, no test",
+      "answer": "My main guess is the gamepad. Sometimes after the Driver Hub restarts the controllers aren't assigned anymore, so the robot isn't getting any button presses at all. Or the person driving is holding the second controller and the code only reads gamepad1. Either way the A button never reaches the code, so the arm just sits there."
+    },
+
+    {
+      "id": "bt-c1",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "correct",
+      "expect": { "hit": ["category", "reasoning", "approach"], "missed": [] },
+      "note": "terse; put a good run next to the bad one",
+      "answer": "Timing bug. If the code were just wrong it would mess up every single run, but it only fails 2 out of 10, so something is different between runs, like which thing finishes first or how long a loop takes. I'd log the state, the time and the sensor values every loop, then put a run that worked next to the one that stopped and look for where they split."
+    },
+    {
+      "id": "bt-c2",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "correct",
+      "expect": { "hit": ["category", "reasoning", "approach"], "missed": [] },
+      "note": "rambling; rules out a logic bug by name, as students naturally do",
+      "answer": "I think it's a timing bug. The fact that it works 8 out of 10 times means the code isn't just flat out wrong, because if it was a logic bug it would stop in the same place every single time. Something is changing from run to run, maybe the path follower checks if it's done before the drive has even started moving, and on some runs the timing lines up badly. To debug it I'd record everything to a file during auto, the current state and the path progress every cycle, and run it a bunch of times until it breaks, then compare the bad run to a good one."
+    },
+    {
+      "id": "bt-c3",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "correct",
+      "expect": { "hit": ["category", "reasoning", "approach"], "missed": [] },
+      "note": "video-game frame-perfect-glitch analogy",
+      "answer": "This feels like a timing problem, like in a video game where a glitch only happens if you press two buttons on the exact same frame. Most runs everything happens in the order the code expects, but every now and then two things happen in a different order, or a sensor gets read before it's ready, and the robot gets stuck. Since it doesn't happen every run, it has to come from something that changes run to run. I'd put the state and the important values on telemetry each loop and keep running auto until it fails, so I can see what was different that time."
+    },
+    {
+      "id": "bt-c4",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "correct",
+      "expect": { "hit": ["category", "reasoning", "approach"], "missed": [] },
+      "note": "informal; picks integration (two parts fighting over the drive)",
+      "answer": "this is probably an integration or timing kind of bug. if it was something simple like a wrong motor name it would break every time, but 8/10 means its random, it depends on something that changes between runs like how fast the loop goes, or two parts of the code both trying to control the drive motors at once and one wins sometimes. id write the state machine state and motor powers to telemetry or a log every loop and run it over and over till it messes up, then look at what was different in that run compared to a good one."
+    },
+    {
+      "id": "bt-c5",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "correct",
+      "expect": { "hit": ["category", "reasoning", "approach"], "missed": [] },
+      "note": "precise; deterministic vs varies, diff a failing log against a passing one",
+      "answer": "Category: timing, the intermittent kind. Mistakes in the logic or in naming are deterministic, the same start gives the same failure every run. A failure that shows up 20% of the time means the outcome depends on something that varies, like loop speed, the order two things finish in, or a sensor value that's noisy right at a cutoff. Approach: record the state transitions, timestamps and key sensor values each cycle to a log file, run auto many times, and diff a failing run against a passing one to see what changed right before it stopped."
+    },
+    {
+      "id": "bt-c6",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "correct",
+      "expect": { "hit": ["category", "reasoning", "approach"], "missed": [] },
+      "note": "car-that-only-stalls-sometimes analogy",
+      "answer": "It's a timing bug. Compare it to a car that only stalls sometimes: if it stalled every time you'd know something is just broken, but sometimes means it hinges on conditions that are different each drive. For our robot that could be the loop running slower on one run, or a 'wait until done' check happening a split second too early. To find it I'd have the robot write out what state it's in and what the sensors read on every loop, run auto again and again until it freezes, and then compare that run's record with a normal one."
+    },
+    {
+      "id": "bt-p1",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "partial",
+      "expect": { "hit": ["category"], "missed": ["reasoning", "approach"] },
+      "note": "category only: names and defines timing bugs; never ties it to 8 of 10 or says how to debug",
+      "answer": "This is a timing bug. Timing bugs are when the code is technically right but things happen in a different order than you expected, like two commands racing each other, or reading a sensor before it has finished updating. They're supposed to be the hardest kind to deal with in FTC programming."
+    },
+    {
+      "id": "bt-p2",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "partial",
+      "expect": { "hit": ["reasoning"], "missed": ["category", "approach"] },
+      "note": "reasoning only: something differs between runs; no category, no approach",
+      "answer": "The important clue is that it works most of the time. If something in the code were just plain broken, it would fail on every run in the same spot. Since it only stops once in a while, whatever is causing it has to be something that's different from one run to the next, not something that stays the same every time."
+    },
+    {
+      "id": "bt-p3",
+      "sectionId": "theory-bug-taxonomy",
+      "label": "partial",
+      "expect": { "hit": ["approach"], "missed": ["category", "reasoning"] },
+      "note": "approach only: telemetry and a log, compare runs; no category or reasoning",
+      "answer": "I would put telemetry on the screen for everything in auto, like which step of the path it's on, the robot's position, and whether the follower still thinks it's busy, and also save all of it to a log. Then run auto a bunch of times in a row, and when it stops, look at the log and compare it to a run that finished so you can see what was different."
+    },
+
+    {
+      "id": "rc-c1",
+      "sectionId": "theory-root-cause",
+      "label": "correct",
+      "expect": { "hit": ["masks", "side-effect", "root-cause", "investigate"], "missed": [] },
+      "note": "two parts of the code fighting; search every place that sets the motor",
+      "answer": "The sleep doesn't fix anything, it just changes when things happen so the problem shows up less. It never answers why the motor ignored the button in the first place. The big side effect is the whole loop freezes for 200 ms after every check, so driving, the arm, everything gets laggy. My guess for the real cause is that some other line later in the loop sets the intake power back to 0, so two parts of the code are fighting. I'd show the button state and the intake power on telemetry every loop and search the code for every place that sets that motor."
+    },
+    {
+      "id": "rc-c2",
+      "sectionId": "theory-root-cause",
+      "label": "correct",
+      "expect": { "hit": ["masks", "side-effect", "root-cause", "investigate"], "missed": [] },
+      "note": "band-aid-on-a-broken-arm image; power written twice",
+      "answer": "It's a band-aid on a broken arm. The 200 ms sleep only shifts the timing so the miss happens less, but whatever makes the motor drop the command is still there. Side effect: every loop now takes 200 ms longer, so the robot drives like it's lagging. Likely cause: the intake power gets written twice, once when you press the button and again somewhere else that sets it to zero. To find it I'd put the gamepad button and the motor's power on the Driver Hub screen and watch them when a press gets ignored."
+    },
+    {
+      "id": "rc-c3",
+      "sectionId": "theory-root-cause",
+      "label": "correct",
+      "expect": { "hit": ["masks", "side-effect", "root-cause", "investigate"], "missed": [] },
+      "note": "game-lag analogy, informal; quick presses missed or reset elsewhere",
+      "answer": "adding sleep is like fixing lag in a game by freezing the game for a second every time you press a button, it doesnt fix whatever is actually causing it, it just covers it up. the problem is the sleep stops the whole opmode for 200ms, so the drive and everything else freezes too and it feels really unresponsive. i think the real reason is the button press is really quick and the loop doesnt catch it, or the intake is being set to 0 in another part of the code. id check by showing the button value and the motor power with telemetry and seeing what happens when it doesnt respond."
+    },
+    {
+      "id": "rc-c4",
+      "sectionId": "theory-root-cause",
+      "label": "correct",
+      "expect": { "hit": ["masks", "side-effect", "root-cause", "investigate"], "missed": [] },
+      "note": "precise; setPower called in two places, getPower on telemetry",
+      "answer": "The sleep only treats what you can see. The command still gets lost for whatever reason it was getting lost before; pausing just shifts the timing so you notice it less, and it tells you nothing about why. The side effect is that the whole loop sits idle for 200 ms after each check, so nothing else updates during that time: drivetrain, other buttons, telemetry. A likely real cause is that intake.setPower gets called in two places and the second call wins. I'd add telemetry for gamepad1.a and intake.getPower every loop and search the project for every setPower call on the intake."
+    },
+    {
+      "id": "rc-c5",
+      "sectionId": "theory-root-cause",
+      "label": "correct",
+      "expect": { "hit": ["masks", "side-effect", "root-cause", "investigate"], "missed": [] },
+      "note": "turning the radio up over a car noise; a default else that sets 0",
+      "answer": "Turning the radio up when your car makes a weird noise doesn't fix the car, and this is the same thing. The sleep makes the missed presses happen less often, but nobody knows why the motor wasn't responding, so it'll come back. Also the robot now pauses 200 ms every loop, so steering and everything else gets sluggish and jerky for the driver. I'd bet the intake power is getting reset by another part of the code, like a default 'else setPower(0)' somewhere. To check, I'd print the button and the intake power to telemetry every loop and look through the code for every line that touches the intake."
+    },
+    {
+      "id": "rc-c6",
+      "sectionId": "theory-root-cause",
+      "label": "correct",
+      "expect": { "hit": ["masks", "side-effect", "root-cause", "investigate"], "missed": [] },
+      "note": "informal; 'motors react instantly', edge missed by a slow loop or a state-machine reset",
+      "answer": "the sleep doesnt explain anything, it just hides it. why would a motor need a pause to respond? motors react pretty much instantly. the downside is now the code is stuck sleeping 200ms each time so the whole robot reacts slow and the driver is gonna hate it. my guess is the code only turns the intake on during the exact loop the button changes, and if the loop is slow that change gets missed, or a state machine resets the intake right after. id put the button state, the state machine state and the motor power on telemetry and press it a bunch of times to see which one is off when it fails."
+    },
+    {
+      "id": "rc-p1",
+      "sectionId": "theory-root-cause",
+      "label": "partial",
+      "expect": { "hit": ["masks", "side-effect"], "missed": ["root-cause", "investigate"] },
+      "note": "masks + side-effect; no root cause, no investigation",
+      "answer": "Adding a sleep is just hiding the problem. It makes the missed presses show up less, but nobody actually figured out what was going wrong, so it's still in there waiting to come back. And now the whole robot is slower to respond because every loop has a 200 ms pause stuck in it, so driving feels laggy."
+    },
+    {
+      "id": "rc-p2",
+      "sectionId": "theory-root-cause",
+      "label": "partial",
+      "expect": { "hit": ["root-cause", "investigate"], "missed": ["masks", "side-effect"] },
+      "note": "root-cause + investigate; never mentions the sleep",
+      "answer": "I think the real problem is that the intake motor power gets set in two places. When you press the button one part of the code turns it on, but later in the same loop another part sets it back to zero, so whether it runs depends on which line ran last. I'd go through the code and find every line that sets the intake power, and put the motor power on telemetry to watch it."
+    },
+    {
+      "id": "rc-p3",
+      "sectionId": "theory-root-cause",
+      "label": "partial",
+      "expect": { "hit": ["side-effect"], "missed": ["masks", "root-cause", "investigate"] },
+      "note": "side-effect only: what the sleep blocks, nothing else",
+      "answer": "The problem with putting a 200 ms sleep after every button check is that the program can't do anything else while it's sleeping. The drive motors don't get new joystick values and the other buttons don't get read, so the whole robot feels slow and jerky. If you have a few button checks, that's a big chunk of a second every loop."
+    }
+  ]
+}
