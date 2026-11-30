@@ -1,7 +1,9 @@
-// Schema 4 + import validation (node --test). A 'verified' phase in an imported file must
+// Schema 4–6 + import validation (node --test). A 'verified' phase in an imported file must
 // carry its proof — a passing code-check review from a known grader version (phase0: a
 // passing quiz record) — or it is set back to in progress with a warning, for every
 // schema version. Migration 4 stamps checkedWith from the newest passing review.
+// Schema 6: graded theory answers carry checkedWith ('rubric-N'), check and bestCheck;
+// migration 6 stamps 'rubric-2' on older graded answers; bad values are dropped with a warning.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSchema } from './helpers/state.js';
@@ -23,8 +25,8 @@ function verifiedPhase(id, extra = {}) {
   return Object.assign(S.createEmptyPhase(id), { status: 'verified', verifiedAt: 5, verifiedBy: 'auto', bestScore: 90 }, extra);
 }
 
-test('schema version is 5 and non-phase0 phases carry checkedWith', () => {
-  assert.equal(S.SCHEMA_VERSION, 5);
+test('schema version is 6 and non-phase0 phases carry checkedWith', () => {
+  assert.equal(S.SCHEMA_VERSION, 6);
   assert.equal(S.createEmptyPhase('phase1').checkedWith, null);
   assert.equal('checkedWith' in S.createEmptyPhase('phase0'), false);
 });
@@ -119,7 +121,7 @@ test('migration 4 stamps checkedWith from the newest passing review', () => {
   });
   delete obj.curriculum.phases.phase1.checkedWith;
   const out = S.migrate(obj);
-  assert.equal(out.schemaVersion, 5);
+  assert.equal(out.schemaVersion, S.SCHEMA_VERSION);
   assert.equal(out.curriculum.phases.phase1.checkedWith, 'structural-1/rules-2');
   assert.equal(out.curriculum.phases.phase2.checkedWith, null);
   assert.equal(out.curriculum.phases.phase3.checkedWith, null);
@@ -150,7 +152,7 @@ test('migration 5 moves saved paths onto Pedro\'s 141.5 in field without moving 
     segments: [{ cps: [{ x: 72, y: 144 }] }, { cps: 'garbage' }],
   }, 'not a path'];
   const out = S.migrate(obj);
-  assert.equal(out.schemaVersion, 5);
+  assert.equal(out.schemaVersion, S.SCHEMA_VERSION);
   const [a, b, c] = out.paths[0].waypoints;
   assert.deepEqual([a.x, a.y, a.heading, a.waitMs, a.action], [141.5, 70.75, 90, 500, 'Intake']);
   assert.deepEqual([b.x, b.y, b.heading], [0, 35.38, -45]);
@@ -158,4 +160,90 @@ test('migration 5 moves saved paths onto Pedro\'s 141.5 in field without moving 
   assert.deepEqual(out.paths[0].segments[0].cps[0], { x: 70.75, y: 141.5 });
   assert.equal(out.paths[0].segments[1].cps, 'garbage');
   assert.equal(out.paths[1], 'not a path');
+});
+
+// ── Schema 6: theory answers ─────────────────────────────────────────────────
+const CHECK = { v: 'rubric-3', need: 2, hits: ['lighting', 'distance-angle'], missed: ['threshold-depends'], negated: [], flags: [] };
+function theoryEntry(extra = {}) {
+  return Object.assign({ answer: 'An answer.', status: 'graded', score: 70, passed: true, bestScore: 70, feedback: 'Good.', attempts: 1, lastAttempt: 5, history: [] }, extra);
+}
+function stateWithTheory(schemaVersion, answers) {
+  const ph = Object.assign(S.createEmptyPhase('phase3'), { status: 'in_progress', theoryAnswers: answers });
+  return stateWith(schemaVersion, { phase3: ph });
+}
+
+test('migration 6 stamps rubric-2 on graded theory answers that lack checkedWith', () => {
+  const obj = stateWithTheory(5, {
+    'theory-sensor-physics': theoryEntry(),
+    'theory-hsv-physics': theoryEntry({ passed: false, score: 40 }),
+    'theory-triage': theoryEntry({ status: 'reflection', score: null, passed: false }),
+    'theory-noise': theoryEntry({ checkedWith: 'rubric-3', check: CHECK }),
+    'theory-closed-loop-thinking': 'garbage'
+  });
+  obj.curriculum.phases.phase4 = 'not an object';
+  const out = S.migrate(obj);
+  assert.equal(out.schemaVersion, S.SCHEMA_VERSION);
+  const ta = out.curriculum.phases.phase3.theoryAnswers;
+  assert.equal(ta['theory-sensor-physics'].checkedWith, 'rubric-2');
+  assert.equal(ta['theory-hsv-physics'].checkedWith, 'rubric-2');
+  assert.equal('checkedWith' in ta['theory-triage'], false);          // reflections are never graded
+  assert.equal(ta['theory-noise'].checkedWith, 'rubric-3');            // never overwritten
+  assert.equal(ta['theory-closed-loop-thinking'], 'garbage');
+  // Nothing is revoked or rescored
+  assert.equal(ta['theory-sensor-physics'].passed, true);
+  assert.equal(ta['theory-sensor-physics'].score, 70);
+  assert.equal('check' in ta['theory-sensor-physics'], false);
+});
+
+test('theory checkedWith, check and bestCheck: valid values are kept, bad ones dropped with a warning', () => {
+  const good = stateWithTheory(6, { 'theory-sensor-physics': theoryEntry({ checkedWith: 'rubric-3', check: CHECK, bestCheck: Object.assign({}, CHECK, { flags: ['copy-note', 'negated:threshold-depends'] }) }) });
+  const rg = S.validateImport(good);
+  assert.equal(rg.ok, true, rg.errors.join(' '));
+  assert.equal(rg.warnings.length, 0, rg.warnings.join(' | '));
+  assert.deepEqual(good.curriculum.phases.phase3.theoryAnswers['theory-sensor-physics'].check, CHECK);
+
+  const bad = [
+    ['checkedWith', 'structural-2/rules-4'], ['checkedWith', 'rubric-'], ['checkedWith', 3], ['checkedWith', null],
+    ['check', 'passed'], ['check', Object.assign({}, CHECK, { need: 0 })], ['check', Object.assign({}, CHECK, { need: 13 })],
+    ['check', Object.assign({}, CHECK, { need: 1.5 })], ['check', Object.assign({}, CHECK, { v: 'rubric-x' })],
+    ['check', Object.assign({}, CHECK, { hits: ['Lighting'] })], ['check', Object.assign({}, CHECK, { missed: 'lighting' })],
+    ['check', Object.assign({}, CHECK, { hits: Array.from({ length: 13 }, (_, i) => 'c' + i) })],
+    ['check', Object.assign({}, CHECK, { negated: ['<script>'] })], ['check', Object.assign({}, CHECK, { flags: ['passed'] })],
+    ['check', Object.assign({}, CHECK, { flags: ['negated:' + 'x'.repeat(41)] })], ['bestCheck', Object.assign({}, CHECK, { flags: [42] })]
+  ];
+  for (const [key, value] of bad) {
+    const obj = stateWithTheory(6, { 'theory-sensor-physics': theoryEntry({ checkedWith: 'rubric-3', check: CHECK, bestCheck: CHECK, [key]: value }) });
+    const r = S.validateImport(obj);
+    assert.equal(r.ok, true, key + ' ' + JSON.stringify(value) + ': ' + r.errors.join(' '));
+    const ta = obj.curriculum.phases.phase3.theoryAnswers['theory-sensor-physics'];
+    assert.equal(key in ta, false, key + ' ' + JSON.stringify(value) + ' kept');
+    assert.ok(r.warnings.some(w => w.startsWith('phase3/theory-sensor-physics: ' + key + ' is invalid')), r.warnings.join(' | '));
+    assert.equal(ta.passed, true);                                          // the answer itself survives
+  }
+});
+
+test('theory bestScore is validated like score', () => {
+  for (const v of [101, -1, 'high']) {
+    const r = S.validateImport(stateWithTheory(6, { 'theory-sensor-physics': theoryEntry({ bestScore: v }) }));
+    assert.equal(r.ok, false, String(v));
+    assert.ok(r.errors.some(e => /bestScore out of range/.test(e)));
+  }
+  assert.equal(S.validateImport(stateWithTheory(6, { 'theory-sensor-physics': theoryEntry({ bestScore: null }) })).ok, true);
+});
+
+test('export → import round trip keeps the schema 6 theory fields', () => {
+  const s = stateWithTheory(6, {
+    'theory-sensor-physics': theoryEntry({ checkedWith: 'rubric-3', check: CHECK, bestCheck: CHECK }),
+    'theory-hsv-physics': theoryEntry({ passed: false, score: 30, bestScore: 30, checkedWith: 'rubric-3',
+      check: { v: 'rubric-3', need: 2, hits: [], missed: ['rgb-absolute', 'hue-ratio', 'lighting-effect'], negated: ['hue-ratio'], flags: ['copied', 'negated:hue-ratio'] } })
+  });
+  const text = JSON.stringify(s, null, 2);
+  const parsed = JSON.parse(text);
+  const r = S.validateImport(parsed, text.length);
+  assert.equal(r.ok, true, r.errors.join(' '));
+  assert.equal(r.warnings.length, 0, r.warnings.join(' | '));
+  const out = S.migrate(parsed);
+  assert.deepEqual(out.curriculum.phases.phase3.theoryAnswers, s.curriculum.phases.phase3.theoryAnswers);
+  assert.equal(S.isTheoryCheck(CHECK), true);
+  assert.equal(S.isTheoryCheck(null), false);
 });

@@ -11,7 +11,10 @@
 // Schema versions: 1 = v1 export shape; 2 = per-run driver records (driver.runs);
 // 3 = path-planner headings in Pedro's convention; 4 = curriculum phases carry
 // checkedWith (the code-check grader version that last passed the deliverable);
-// 5 = path-planner coordinates on Pedro's 141.5 in field (they were on 144 in).
+// 5 = path-planner coordinates on Pedro's 141.5 in field (they were on 144 in);
+// 6 = graded theory answers carry checkedWith (the rubric version, e.g. 'rubric-3'),
+// check (the latest attempt's key ideas: { v, need, hits, missed, negated, flags }) and
+// bestCheck (the same, from the attempt that set bestScore).
 //
 // Import rule (every schema version): a phase marked 'verified' must carry its proof —
 // a passing code-check review from a known grader version (phase0: a passing quiz
@@ -23,7 +26,7 @@
 (function () {
   'use strict';
 
-  var SCHEMA_VERSION = 5;
+  var SCHEMA_VERSION = 6;
   var APP_VERSION = '2.1.0';
 
   var PHASE_IDS = [
@@ -51,6 +54,11 @@
     importMaxBytes: 4 * 1024 * 1024
   };
 
+  // Theory answers (schema 6): rubric versions, concept ids and grader flags as stored.
+  var RUBRIC_VERSION_RE = /^rubric-\d+$/;
+  var CONCEPT_ID_RE = /^[a-z0-9-]{1,40}$/;
+  var THEORY_FLAG_RE = /^(too-short|copied|copy-note|keyword-dump|negated:[a-z0-9-]{1,40})$/;
+
   // ── Small validators ──────────────────────────────────────────────────────
   function isInt(n) { return typeof n === 'number' && isFinite(n) && Math.floor(n) === n; }
   function isScore(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 100; }
@@ -59,6 +67,16 @@
   // Style diagnostics are null until enough of a session was driven at speed.
   function isScoreOrNull(n) { return n === null || isScore(n); }
   function isFraction(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 1; }
+  function isIdList(a, re) {
+    return Array.isArray(a) && a.length <= 12 && a.every(function (x) { return typeof x === 'string' && re.test(x); });
+  }
+  // A stored theory check: { v: 'rubric-N', need: 1–12, hits/missed/negated: concept ids, flags }.
+  function isTheoryCheck(c) {
+    return isPlainObject(c) && typeof c.v === 'string' && RUBRIC_VERSION_RE.test(c.v) &&
+      isInt(c.need) && c.need >= 1 && c.need <= 12 &&
+      isIdList(c.hits, CONCEPT_ID_RE) && isIdList(c.missed, CONCEPT_ID_RE) && isIdList(c.negated, CONCEPT_ID_RE) &&
+      isIdList(c.flags, THEORY_FLAG_RE);
+  }
 
   // A stored code-check review that proves a verified phase: graded, passed, score >= 75,
   // from a known structural grader version ("structural-N/rules-M").
@@ -302,6 +320,22 @@
         });
       });
       return s;
+    },
+    // v6: graded theory answers record the rubric version that checked them (checkedWith)
+    // and the key ideas found (check / bestCheck). Answers graded before v6 were checked by
+    // rubric-2 and stored no key ideas, so they are stamped 'rubric-2'; the page then says
+    // "Checked with an earlier rubric". Nothing is revoked or regraded.
+    6: function (s) {
+      if (!isPlainObject(s.curriculum) || !isPlainObject(s.curriculum.phases)) return s;
+      Object.keys(s.curriculum.phases).forEach(function (pid) {
+        var ph = s.curriculum.phases[pid];
+        if (!isPlainObject(ph) || !isPlainObject(ph.theoryAnswers)) return;
+        Object.keys(ph.theoryAnswers).forEach(function (sid) {
+          var ta = ph.theoryAnswers[sid];
+          if (isPlainObject(ta) && ta.status === 'graded' && ta.checkedWith === undefined) ta.checkedWith = 'rubric-2';
+        });
+      });
+      return s;
     }
   };
 
@@ -469,6 +503,17 @@
                 if (ta.answer !== undefined && (typeof ta.answer !== 'string' || ta.answer.length > LIMITS.theoryMaxLen)) err('theoryAnswers.' + sid + '.answer is invalid.');
                 if (ta.status !== undefined && RESULT_STATUSES.indexOf(ta.status) === -1) err('theoryAnswers.' + sid + '.status is invalid.');
                 if (ta.score !== undefined && ta.score !== null && !isScore(ta.score)) err('theoryAnswers.' + sid + '.score out of range.');
+                if (ta.bestScore !== undefined && ta.bestScore !== null && !isScore(ta.bestScore)) err('theoryAnswers.' + sid + '.bestScore out of range.');
+                if (ta.checkedWith !== undefined && !(typeof ta.checkedWith === 'string' && RUBRIC_VERSION_RE.test(ta.checkedWith))) {
+                  warnings.push(pid + '/' + sid + ': checkedWith is invalid — cleared.');
+                  delete ta.checkedWith;
+                }
+                ['check', 'bestCheck'].forEach(function (k) {
+                  if (ta[k] !== undefined && !isTheoryCheck(ta[k])) {
+                    warnings.push(pid + '/' + sid + ': ' + k + ' is invalid — dropped.');
+                    delete ta[k];
+                  }
+                });
                 if (Array.isArray(ta.history) && ta.history.length > LIMITS.theoryHistoryPerSection) ta.history = ta.history.slice(-LIMITS.theoryHistoryPerSection);
               });
             }
@@ -515,6 +560,7 @@
     isScore: isScore,
     isStars: isStars,
     isPassingReview: isPassingReview,
+    isTheoryCheck: isTheoryCheck,
     createEmptyState: createEmptyState,
     createEmptyPhase: createEmptyPhase,
     createEmptyStats: createEmptyStats,
