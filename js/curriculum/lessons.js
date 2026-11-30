@@ -2232,7 +2232,7 @@ if (autoTimer.seconds() > 27.0 && !parking) {
             // Show attempt count
             var attemptsEl = document.getElementById('les-wattempts-' + sid);
             if (attemptsEl && saved.attempts) {
-              attemptsEl.textContent = 'Submitted ' + saved.attempts + ' time' + (saved.attempts > 1 ? 's' : '') + (graded && saved.bestScore ? ' \u2022 Best: ' + saved.bestScore + '/100' : '');
+              attemptsEl.textContent = 'Submitted ' + saved.attempts + ' time' + (saved.attempts > 1 ? 's' : '');
               attemptsEl.style.display = 'block';
             }
 
@@ -2251,31 +2251,25 @@ if (autoTimer.seconds() > 27.0 && !parking) {
               ta.readOnly = true;
               ta.style.borderColor = 'var(--good)';
               ta.style.opacity = '0.85';
-              if (countEl) countEl.textContent = '\u2713 Passed \u2014 ' + (saved.bestScore || saved.score || '') + '/100';
+              if (countEl) countEl.textContent = _theoryCountLine(phaseId, sid, saved);
               if (submitBtn) {
                 submitBtn.style.display = 'none';
                 submitBtn.disabled = true;
                 submitBtn.classList.add('les-written-submitted');
               }
               if (fbWrap) {
-                var passHtml = '<div class="theory-feedback passed"><div class="score-badge">\u2713 Understanding Confirmed \u2014 ' + (saved.bestScore || saved.score || 70) + '/100</div>';
-                if (saved.feedback) passHtml += '<div class="feedback-text">' + esc(saved.feedback) + '</div>';
-                passHtml += '</div>';
-                passHtml += '<div class="les-written-resubmit-link" onclick="window._reviseTheoryAnswer(\'' + sid + '\', true)">Resubmit answer</div>';
-                fbWrap.innerHTML = passHtml;
+                fbWrap.innerHTML = _restoredTheoryCard(phaseId, sid, saved) +
+                  '<div class="les-written-resubmit-link" onclick="window._reviseTheoryAnswer(\'' + sid + '\', true)">Resubmit answer</div>';
               }
             } else {
               ta.readOnly = true;
               ta.style.borderColor = 'var(--warn)';
               ta.style.opacity = '0.85';
-              if (countEl) countEl.textContent = 'Score: ' + saved.score + '/100 \u2014 Revision needed';
+              if (countEl) countEl.textContent = _theoryCountLine(phaseId, sid, saved);
               if (submitBtn) submitBtn.style.display = 'none';
               if (fbWrap) {
-                var fbHtml = '<div class="theory-feedback failed"><div class="score-badge">\u26a0 Keep Thinking \u2014 ' + saved.score + '/100</div>';
-                if (saved.feedback) fbHtml += '<div class="feedback-text">' + esc(saved.feedback) + '</div>';
-                fbHtml += '</div>';
-                fbHtml += '<button class="les-written-submit les-written-revise" onclick="window._reviseTheoryAnswer(\'' + sid + '\', false)">Revise &amp; Resubmit</button>';
-                fbWrap.innerHTML = fbHtml;
+                fbWrap.innerHTML = _restoredTheoryCard(phaseId, sid, saved) +
+                  '<button class="les-written-submit les-written-revise" onclick="window._reviseTheoryAnswer(\'' + sid + '\', false)">Revise &amp; Resubmit</button>';
               }
             }
             // For completed sections, also show the detail panel and hide the simple badge
@@ -2498,13 +2492,149 @@ if (autoTimer.seconds() > 27.0 && !parking) {
   }
 
   var THEORY_FLAG_LABELS = { 'copied': 'Own words needed', 'keyword-dump': 'Full sentences needed', 'too-short': 'Too short', 'copy-note': 'Partly copied' };
-  function _theoryFlagLabels(flags) {
-    var out = [];
-    (flags || []).forEach(function (f) {
-      var label = THEORY_FLAG_LABELS[f] || (/^negated:/.test(String(f)) ? 'Says the opposite' : null);
-      if (label && out.indexOf(label) === -1) out.push(label);
+  // Flags that stop the key ideas from being counted at all.
+  var THEORY_BLOCKING = { 'too-short': true, 'copied': true, 'keyword-dump': true };
+  function _theoryFlagLabel(f) {
+    return THEORY_FLAG_LABELS[f] || (/^negated:/.test(String(f)) ? 'Says the opposite' : null);
+  }
+  function _list(a) { return Array.isArray(a) ? a : []; }
+  function _theoryIcon(name) { return window.rtIcon ? window.rtIcon(name) : ''; }
+  function _theoryRubricOf(phaseId, secId) {
+    var sec = findLessonSection(phaseId, secId);
+    return (sec && sec.check && sec.check.rubric) || null;
+  }
+  function _theoryBlocked(check) {
+    return _list(check && check.flags).some(function (f) { return THEORY_BLOCKING[f]; });
+  }
+  function _theoryHitCount(rubric, check) {
+    var hits = _list(check && check.hits);
+    return ((rubric && rubric.concepts) || []).filter(function (c) { return hits.indexOf(c.id) !== -1; }).length;
+  }
+
+  // What is stored for a graded attempt (schema 6 check / bestCheck): never scores or text.
+  function _theoryCheckOf(result) {
+    var negated = [];
+    _list(result.checklist).forEach(function (c) { if (c && c.negated) negated.push(c.id); });
+    return {
+      v: String(result.graderVersion || ''),
+      need: result.need,
+      hits: _list(result.hits).slice(),
+      missed: _list(result.missed).slice(),
+      negated: negated,
+      flags: _list(result.flags).slice()
+    };
+  }
+
+  // A reason line per stored flag, rebuilt by the grader (no measured numbers after a reload).
+  function _theoryReasons(flags, ctx) {
+    var G = window.RTGrader;
+    return _list(flags).map(function (f) { return { flag: f, text: G && G.flagReason ? G.flagReason(f, ctx) : '' }; });
+  }
+
+  // The key-idea count, one line per flag, and the checklist (a tick and the title, or a cross,
+  // the title and that idea's hint). Shared by the live card and the card restored after a
+  // reload. Titles and hints come from the current rubric by concept id (an id it no longer
+  // has is skipped); everything that came from stored state is escaped.
+  function _theoryChecklistHTML(rubric, check, reasons) {
+    var concepts = (rubric && rubric.concepts) || [];
+    check = check || {};
+    var hits = _list(check.hits), negated = _list(check.negated);
+    var blocked = _theoryBlocked(check);
+    var total = concepts.length;
+    var nHit = _theoryHitCount(rubric, check);
+    var need = typeof check.need === 'number' && check.need >= 1 ? Math.min(check.need, total) : total;
+    var html = '';
+    if (blocked) {
+      html += '<div class="theory-count">Key ideas not counted yet</div>';
+    } else {
+      html += '<div class="theory-count"><strong>' + nHit + ' of ' + total + ' key ideas</strong>' +
+        (nHit < need ? '<span class="theory-need"> \u2014 needs ' + need + ' of ' + total + '</span>' : '') + '</div>';
+    }
+    var lines = _list(reasons || _theoryReasons(check.flags, { rubric: rubric }));
+    if (lines.length) {
+      html += '<ul class="theory-reasons">';
+      lines.forEach(function (r) {
+        var label = _theoryFlagLabel(r && r.flag);
+        if (!label && !(r && r.text)) return;
+        html += '<li>' + (label ? '<span class="theory-flag">' + esc(label) + '</span>' : '') +
+          (r.text ? '<span class="theory-reason">' + esc(r.text) + '</span>' : '') + '</li>';
+      });
+      html += '</ul>';
+    }
+    html += '<ul class="theory-checklist">';
+    concepts.forEach(function (c) {
+      var title = esc(c.title || c.label || c.id);
+      var hint = c.hint ? '<span class="theory-idea-hint">' + esc(c.hint) + '</span>' : '';
+      if (blocked) {
+        html += '<li class="theory-idea">' + _theoryIcon('circle') + '<span class="theory-idea-text"><span class="theory-sr">To explain: </span>' + title + hint + '</span></li>';
+      } else if (hits.indexOf(c.id) !== -1) {
+        html += '<li class="theory-idea is-hit">' + _theoryIcon('check') + '<span class="theory-idea-text"><span class="theory-sr">Covered: </span>' + title + '</span></li>';
+      } else {
+        html += '<li class="theory-idea is-miss">' + _theoryIcon('x') + '<span class="theory-idea-text"><span class="theory-sr">Missing: </span>' + title +
+          (negated.indexOf(c.id) !== -1 ? '<span class="theory-idea-note">You wrote the opposite of this.</span>' : '') + hint + '</span></li>';
+      }
     });
-    return out;
+    html += '</ul>';
+    return html;
+  }
+
+  // The whole result card: verdict badge, checklist, and any misconception. A failed card says
+  // how many ideas are needed; neither ever shows a /100 score.
+  function _theoryCardHTML(passed, rubric, check, reasons, misconceptions, extra) {
+    var html = '<div class="theory-feedback ' + (passed ? 'passed' : 'failed') + '">';
+    html += '<div class="score-badge">' + _theoryIcon(passed ? 'checkCircle' : 'alert') + '<span>' + (passed ? 'Understanding Confirmed' : 'Keep Thinking') + '</span></div>';
+    if (check) html += _theoryChecklistHTML(rubric, check, reasons);
+    if (!passed && misconceptions && misconceptions.length) {
+      html += '<ul class="misconceptions">';
+      misconceptions.forEach(function (m) { html += '<li>' + _theoryIcon('alert') + '<span>' + esc(m) + '</span></li>'; });
+      html += '</ul>';
+    }
+    html += extra || '';
+    html += '</div>';
+    return html;
+  }
+
+  // The card for a saved answer after a reload. A passed answer shows the attempt that passed
+  // (bestCheck: the stored pass is sticky, so a later failed resubmission never puts a failing
+  // checklist under a passed badge); otherwise the latest attempt (check). An answer checked
+  // by an earlier rubric keeps its verdict and gets a quiet note; without a stored checklist
+  // it shows only the verdict and the saved feedback. Nothing is revoked.
+  function _restoredTheoryCard(phaseId, secId, saved) {
+    var G = window.RTGrader;
+    var current = G && G.VERSION;
+    var rubric = _theoryRubricOf(phaseId, secId);
+    var sec = findLessonSection(phaseId, secId);
+    var passed = !!saved.passed;
+    var shown = passed ? saved.bestCheck : saved.check;
+    if (shown && typeof shown !== 'object') shown = null;
+    var earlier = !shown || shown.v !== current;
+    var note = earlier ? '<div class="rubric-version-note">Checked with an earlier rubric. ' + (passed ? 'Your pass stands' : 'Your answer is saved') + '; resubmit to see the key-idea checklist for the current one.</div>' : '';
+    if (!shown) {
+      var fb = (!passed || !saved.check) && saved.feedback ? '<div class="feedback-text">' + esc(saved.feedback) + '</div>' : '';
+      return _theoryCardHTML(passed, rubric, null, null, null, note + fb);
+    }
+    var reasons = _theoryReasons(shown.flags, {
+      rubric: rubric,
+      minWords: minWordsOf(sec && sec.check),
+      words: G && G.tokens ? G.tokens(saved.answer || '').length : undefined
+    });
+    // The misconception is not stored; under the same rubric version it is found again exactly.
+    var misconceptions = null;
+    if (!passed && !earlier && !_theoryBlocked(shown) && typeof window.gradeTheoryAnswer === 'function') {
+      var again = window.gradeTheoryAnswer(phaseId, secId, sec && sec.check && sec.check.question, saved.answer || '');
+      misconceptions = again && again.misconceptions;
+    }
+    return _theoryCardHTML(passed, rubric, shown, reasons, misconceptions, note);
+  }
+
+  // The status line under a saved answer: key ideas, never a score.
+  function _theoryCountLine(phaseId, secId, saved) {
+    var shown = saved.passed ? saved.bestCheck : saved.check;
+    var rubric = _theoryRubricOf(phaseId, secId);
+    var ideas = shown && typeof shown === 'object' && !_theoryBlocked(shown) && rubric
+      ? _theoryHitCount(rubric, shown) + ' of ' + rubric.concepts.length + ' key ideas' : '';
+    if (saved.passed) return '\u2713 Passed' + (ideas ? ' \u2014 ' + ideas : '');
+    return (ideas ? ideas + ' \u2014 ' : '') + 'Revision needed';
   }
 
   // Neutral card for answers that are saved but not graded (or kept for a mentor)
@@ -2625,34 +2755,8 @@ if (autoTimer.seconds() > 27.0 && !parking) {
     var phEntry = RTStore.get().curriculum.phases[phaseId];
     var alreadyPassed = !!(phEntry && phEntry.theoryAnswers && phEntry.theoryAnswers[secId] && phEntry.theoryAnswers[secId].passed);
 
-    // Build feedback card HTML
-    var html = '<div class="theory-feedback ' + (passed ? 'passed' : 'failed') + '">';
-    html += '<div class="score-badge">' + (passed ? '\u2713 Understanding Confirmed' : '\u26a0 Keep Thinking') + ' &mdash; ' + esc(String(result.score)) + '/100</div>';
-    var flagLabels = _theoryFlagLabels(result.flags);
-    if (flagLabels.length) {
-      html += '<div class="theory-flag">' + esc(flagLabels.join(' \u00b7 ')) + '</div>';
-    }
-    if (result.feedback) {
-      html += '<div class="feedback-text">' + esc(result.feedback) + '</div>';
-    }
-    if (result.strengths && result.strengths.length > 0) {
-      html += '<ul class="strengths">';
-      for (var s = 0; s < result.strengths.length; s++) {
-        html += '<li>\u2713 ' + esc(result.strengths[s]) + '</li>';
-      }
-      html += '</ul>';
-    }
-    if (!passed && result.misconceptions && result.misconceptions.length > 0) {
-      html += '<ul class="misconceptions">';
-      for (var m = 0; m < result.misconceptions.length; m++) {
-        html += '<li>\u26a0 ' + esc(result.misconceptions[m]) + '</li>';
-      }
-      html += '</ul>';
-    }
-    if (result.suggestion) {
-      html += '<div class="suggestion">\ud83d\udca1 ' + esc(result.suggestion) + '</div>';
-    }
-    html += '</div>';
+    // Build the feedback card: verdict, key ideas, flag reasons, checklist, misconception
+    var html = _theoryCardHTML(passed, _theoryRubricOf(phaseId, secId), _theoryCheckOf(result), result.reasons, result.misconceptions, '');
 
     // Resubmit controls
     if (!passed) {
@@ -2717,7 +2821,13 @@ if (autoTimer.seconds() > 27.0 && !parking) {
       var cap = RTSchema.LIMITS.theoryHistoryPerSection;
       if (history.length > cap) history = history.slice(history.length - cap);
 
-      ph.theoryAnswers[secId] = {
+      // Schema 6: the rubric version and key ideas of this attempt (check) and of the attempt
+      // that set bestScore (bestCheck). A failed attempt never becomes the bestCheck of an
+      // answer that already passed.
+      var check = graded ? _theoryCheckOf(result) : null;
+      var bestCheck = existing.bestCheck;
+      if (check && (result.score > (existing.bestScore || 0) || (!bestCheck && (passed || !existing.passed)))) bestCheck = check;
+      var entry = {
         answer: answer,
         status: result.status,
         score: graded ? result.score : null,
@@ -2728,6 +2838,11 @@ if (autoTimer.seconds() > 27.0 && !parking) {
         lastAttempt: now,
         history: history
       };
+      var checkedWith = graded ? result.graderVersion : existing.checkedWith;
+      if (checkedWith) entry.checkedWith = checkedWith;
+      if (check || existing.check) entry.check = check || existing.check;
+      if (bestCheck) entry.bestCheck = bestCheck;
+      ph.theoryAnswers[secId] = entry;
     });
   }
 

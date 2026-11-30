@@ -824,10 +824,20 @@
 .theory-feedback.failed .score-badge { background: var(--warn-soft); color: var(--warn); }
 
 .theory-feedback .feedback-text { font-size: 14px; color: var(--text); line-height: 1.6; margin-bottom: 10px; }
-/* rubric-2 integrity flags (copied, keyword dump, too short, negated) */
+
+/* rubric-3 result: "2 of 3 key ideas", one line per integrity flag (chip + plain-English
+   reason), then a checklist of the rubric's concepts (tick + title, or cross + title + hint) */
+.theory-feedback .theory-count { font-size: 14px; line-height: 1.5; color: var(--text); margin: 0 0 10px; }
+.theory-feedback .theory-count strong { font-weight: 700; }
+.theory-feedback .theory-need { color: var(--text-secondary); }
+
+.theory-feedback .theory-reasons { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.theory-feedback .theory-reasons li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.theory-feedback .theory-reason { flex: 1 1 14em; min-width: 0; }
+/* integrity flag chip (copied, keyword dump, too short, negated) */
 .theory-feedback .theory-flag {
   display: inline-block;
-  margin: 0 0 10px;
+  flex: none;
   padding: 3px 10px;
   border-radius: 4px;
   background: var(--bad-soft);
@@ -837,21 +847,22 @@
   letter-spacing: 0.3px;
 }
 
-.theory-feedback .strengths,
-.theory-feedback .misconceptions { list-style: none; padding: 0; margin: 6px 0; }
-.theory-feedback .strengths li { color: var(--good); font-size: 13px; margin-bottom: 4px; line-height: 1.4; }
-.theory-feedback .misconceptions li { color: var(--warn); font-size: 13px; margin-bottom: 4px; line-height: 1.4; }
+.theory-feedback .theory-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.theory-feedback .theory-idea { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--text); }
+.theory-feedback .theory-idea > .rt-icon { margin-top: 0.2em; color: var(--text-muted); }
+.theory-feedback .theory-idea.is-hit > .rt-icon { color: var(--good); }
+.theory-feedback .theory-idea.is-miss > .rt-icon { color: var(--warn); }
+.theory-feedback .theory-idea-text { min-width: 0; overflow-wrap: anywhere; }
+.theory-feedback .theory-idea-hint,
+.theory-feedback .theory-idea-note { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+.theory-feedback .theory-idea-note { font-weight: 600; color: var(--warn); }
+/* Read by screen readers only ("Covered:", "Missing:") */
+.theory-feedback .theory-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.theory-feedback .suggestion {
-  font-size: 13px;
-  color: var(--text-secondary);
-  font-style: italic;
-  padding: 8px 12px;
-  background: var(--glass-inset-hover);
-  border-radius: 6px;
-  margin-top: 8px;
-  line-height: 1.5;
-}
+.theory-feedback .misconceptions { list-style: none; padding: 0; margin: 12px 0 0; }
+.theory-feedback .misconceptions li { display: flex; align-items: flex-start; gap: 6px; color: var(--warn); font-size: 13px; margin-bottom: 4px; line-height: 1.45; }
+.theory-feedback .misconceptions li .rt-icon { margin-top: 0.15em; }
+.theory-feedback .rubric-version-note { margin: 12px 0 0; }
 
 /* Reflection (ungraded) label */
 .les-reflection-label {
