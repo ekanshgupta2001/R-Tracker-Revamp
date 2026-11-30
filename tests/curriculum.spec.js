@@ -75,7 +75,7 @@ test('a weak theory answer fails with named missing concepts and does not comple
   await page.click('.curr-action-btn.btn-start');
 
   const sid = 'theory-sensor-physics';
-  // rubric-2 needs 30 words before the answer can be submitted; the fixture's weak answer is shorter.
+  // The grader needs 30 words before the answer can be submitted; the fixture's weak answer is shorter.
   await page.fill('#les-written-' + sid, pick(sid, 'incorrect') + ' That is all there is to it, the room and the lights have nothing to do with the number the sensor reports.');
   await page.click('#les-wsubmit-' + sid);
   const fb = page.locator('#les-wfeedback-' + sid);
