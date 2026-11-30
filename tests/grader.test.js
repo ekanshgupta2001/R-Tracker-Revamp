@@ -278,7 +278,7 @@ test('clause-aware negation: scope, intensifiers, postposed denials, exceptions'
     concepts: [
       { id: 'battery', title: 'Battery drains', label: 'battery', negatable: true, hint: 'h', phrases: ['battery'] },
       { id: 'overshoot', title: 'Overshoots', label: 'overshoot', negatable: true, hint: 'h', phrases: ['overshoot', "can't stop"] },
-      { id: 'pull', title: 'Pulls hard', label: 'pull', negatable: true, hint: 'h', phrases: ['stiffness'],
+      { id: 'pull', title: 'Pulls hard', label: 'pull', negatable: true, hint: 'h', phrases: ['stiff'],
         cooccur: [{ window: 3, groups: [['pull'], ['hard', 'huge']] }] }
     ]
   };
@@ -305,6 +305,8 @@ test('clause-aware negation: scope, intensifiers, postposed denials, exceptions'
   assert.equal(state("The battery doesn't matter here.", 'battery'), 'negated');
   assert.equal(state('The battery makes no difference.', 'battery'), 'negated');
   assert.equal(state("The battery drains, which doesn't matter for this.", 'battery'), 'hit');   // other clause
+  assert.equal(state('The spring is not so stiff.', 'pull'), 'negated');            // "so" after a negator is not a clause break
+  assert.equal(state('It is stiff, so it is not slow.', 'pull'), 'hit');
   // A co-occurrence match is negated when any of its terms is
   assert.equal(state('The spring pulls really hard.', 'pull'), 'hit');
   assert.equal(state('It does not pull hard.', 'pull'), 'negated');
@@ -331,6 +333,27 @@ test('disqualifiers: negatable groups do not fire when denied or only supposed',
   const rcAns = 'The sleep only hides the symptom and the real reason is still there. It blocks the whole loop for 200ms so driving feels laggy. Something else probably overwrites the motor power later in the loop, so I would put the button and the power on telemetry.';
   assert.equal(g(rc, rcAns).misconceptions.length, 0);                    // 200ms never fuzzy-matches 500ms
   assert.equal(g(rc, rcAns + ' Or just use 500ms instead.').misconceptions.length, 1);
+});
+
+test('a Hardware Map name is a configuration idea, not a hardware one; the Driver Hub is neither', () => {
+  const sci = sectionOf('theory-scientific-debugging');
+  const r = win.gradeTheoryAnswer(phaseOf(sci.id), sci.id, '', 'The name in hardwareMap.get might not match the Hardware Map name in the Driver Hub configuration, so I would compare the names. The gamepad might not be paired, so I would watch the gamepad icon on the Driver Hub while pressing Start + A to pair it again.');
+  assert.deepEqual([...r.hits], ['config', 'input', 'tests']);
+  assert.equal(r.passed, true);
+  const p = win.gradeTheoryAnswer(phaseOf(sci.id), sci.id, '', 'The Driver Hub might have restarted and lost the gamepads, so the controller is no longer paired as gamepad 1 and the A button never reaches the robot at all. That is my one guess for why the arm does nothing.');
+  assert.deepEqual([...p.hits], ['input']);
+});
+
+test('a maximum-length answer is graded quickly', () => {
+  const s = paraphrases.find(x => x.id === 'rc-c1');
+  let long = '';
+  while (long.length + s.answer.length + 1 < 5000) long += s.answer + ' ';
+  const t0 = process.hrtime.bigint();
+  const r = gradeSample({ sectionId: s.sectionId, answer: long });
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  console.log(`5000-character answer graded in ${ms.toFixed(1)} ms`);
+  assert.equal(r.status, 'graded');
+  assert.ok(ms < 1000, 'grading took ' + ms + ' ms');
 });
 
 test('pass marks: 2 of 3 passes at 70; theory-noise needs 3 of 3; scores stay in their bands', () => {

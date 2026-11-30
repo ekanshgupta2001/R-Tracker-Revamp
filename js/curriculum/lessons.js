@@ -1233,7 +1233,7 @@ public class Constants {
           minConcepts: 3,
           concepts: [
             { id: 'hardware', title: 'A hardware or wiring guess', negatable: true, label: 'a hardware or wiring hypothesis', hint: 'Could the motor, its cable, or the hub port be the problem?',
-              phrases: ['wiring', 'wire', 'wires', 'cable', 'cables', 'port', 'unplugged', 'plugged', 'motor is dead', 'motor itself', 'burned', 'burnt', 'hardware', 'the hub', 'control hub', 'expansion hub', 'hub port', 'power', 'battery', 'loose connection', 'connector'] },
+              phrases: ['wiring', 'wire', 'wires', 'cable', 'cables', 'port', 'unplugged', 'plugged', 'motor is dead', 'motor itself', 'burned', 'burnt', 'hardware problem', 'hardware issue', 'hardware fault', 'the hub', 'control hub', 'expansion hub', 'hub port', 'power', 'battery', 'loose connection', 'connector'] },
             { id: 'config', title: 'A configuration name guess', label: 'a configuration hypothesis (Hardware Map name mismatch)', hint: 'Does the name in the code match the robot configuration on the Driver Hub?',
               phrases: ['config', 'configuration', 'hardware map', 'hardwaremap', 'name', 'named', 'names', 'mismatch', 'robot controller'] },
             { id: 'input', title: 'A gamepad or input guess', label: 'an input hypothesis (gamepad not paired / wrong button)', hint: 'Is the gamepad registered as the right driver, and is the button press reaching the code?',
@@ -2826,7 +2826,7 @@ if (autoTimer.seconds() > 27.0 && !parking) {
       // answer that already passed.
       var check = graded ? _theoryCheckOf(result) : null;
       var bestCheck = existing.bestCheck;
-      if (check && (result.score > (existing.bestScore || 0) || (!bestCheck && (passed || !existing.passed)))) bestCheck = check;
+      if (check && (result.score > (existing.bestScore || 0) || (!bestCheck && passed))) bestCheck = check;
       var entry = {
         answer: answer,
         status: result.status,

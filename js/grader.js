@@ -39,7 +39,7 @@
 //
 // Negation (negatable concepts): sentences break at . ! ? and new lines; clauses also at
 //   , ; : ( ) a standalone dash, and before but/so/because/since/although/though/however/
-//   whereas/while/therefore/unless. A negator negates evidence when it is in the same
+//   whereas/while/therefore/unless (not right after a negator: "not so stiff"). A negator negates evidence when it is in the same
 //   clause, at most 4 tokens before it, with only function words or intensifiers between;
 //   or a postposed form ("has nothing to do with", "doesn't matter", "is irrelevant",
 //   "makes no difference", "has no effect", "isn't the cause", "won't help", …) starts at
@@ -259,7 +259,7 @@
         else newClause = true;
         continue;
       }
-      if (CLAUSE_SET[t]) newClause = true;
+      if (CLAUSE_SET[t] && !(toks.length && NEG_SET[toks[toks.length - 1]])) newClause = true;   // but not "not so stiff"
       if (toks.length) {
         if (newSent) { s++; c++; }
         else if (newClause) c++;
