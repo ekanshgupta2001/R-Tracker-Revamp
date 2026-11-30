@@ -474,14 +474,17 @@ public class CleanTeleOp extends OpMode {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'lighting', negatable: true, label: 'ambient lighting differs between rooms', hint: 'The gym\'s lights are not the workshop\'s lights — ambient light adds to what the sensor sees.',
-              phrases: ['ambient light', 'ambient lighting', 'room lighting', 'gym lighting', 'gym lights', 'lighting is different', 'lighting changed', 'different lighting', 'lights are different', 'lighting', 'ambient', 'fluorescent', 'sunlight', 'brighter room', 'darker room'] },
-            { id: 'distance-angle', negatable: true, label: 'distance, angle or surface changes the reflected light', hint: 'Reflected light drops with distance (roughly distance squared) and depends on the sensor angle and the surface.',
-              phrases: ['distance', 'farther', 'closer', 'angle', 'distance squared', 'inverse square', 'surface', 'texture', 'reflect', 'how far'] },
-            { id: 'threshold-depends', label: 'a fixed threshold fails because the number depends on conditions, not just colour', hint: 'The raw value is not a property of the object alone, so one cutoff cannot be right in every room.',
-              phrases: ["can't use a", 'cannot use a', "won't work", 'wont work', "doesn't work", 'does not work', 'unreliable', 'not reliable', 'fails', 'breaks', 'depends on', 'varies with', 'changes with', 'different rooms', 'in one room', 'each room', 'every room', 'environment', 'conditions', 'not just the color', 'not just the colour', 'not just on the object'] }
+            { id: 'lighting', title: 'Room lighting differs', negatable: true, label: 'ambient lighting differs between rooms', hint: 'The gym\'s lights are not the workshop\'s lights — ambient light adds to what the sensor sees.',
+              phrases: ['ambient light', 'ambient lighting', 'room lighting', 'gym lighting', 'gym lights', 'lighting is different', 'lighting changed', 'different lighting', 'lights are different', 'lighting', 'ambient', 'fluorescent', 'sunlight', 'brighter room', 'darker room'],
+              cooccur: [{ window: 6, groups: [['gym', 'venue', 'room', 'hall', 'competition', 'workshop', 'shop', 'garage', 'classroom', 'lab', 'ceiling', 'overhead'], ['light', 'bulb', 'lamp', 'brighter', 'dimmer', 'darker', 'brightness', 'glow', 'led']] }] },
+            { id: 'distance-angle', title: 'Distance, angle or surface', negatable: true, label: 'distance, angle or surface changes the reflected light', hint: 'Reflected light drops with distance (roughly distance squared) and depends on the sensor angle and the surface.',
+              phrases: ['distance', 'farther', 'further', 'closer', 'how close', 'far away', 'angle', 'tilt', 'tipped', 'crooked', 'slant', 'distance squared', 'inverse square', 'surface', 'texture', 'shiny', 'gloss', 'bumpy', 'reflect', 'how far', 'gap between'] },
+            { id: 'threshold-depends', title: 'Why one cutoff fails', label: 'a fixed threshold fails because the number depends on conditions, not just colour', hint: 'The raw value is not a property of the object alone, so one cutoff cannot be right in every room.',
+              phrases: ["can't use a", 'cannot use a', "won't work", 'wont work', "doesn't work", 'does not work', 'unreliable', 'not reliable', 'fails', 'breaks', 'depends on', 'varies with', 'changes with', 'different rooms', 'in one room', 'each room', 'every room', 'environment', 'conditions', 'not just the color', 'not just the colour', 'not just on the object'],
+              cooccur: [{ window: 6, groups: [['threshold', 'cutoff', '150', 'one number', 'single number', 'fixed number', 'hard coded', 'hardcoded'], ['room', 'venue', 'event', 'gym', 'home', 'workshop', 'shop', 'competition', 'somewhere', 'elsewhere', 'everywhere', 'risky', 'bad idea', 'guaranteed']] },
+                { window: 4, groups: [['not just', 'not only', "isn't just", 'more than just', 'than just'], ['color', 'colour', 'piece', 'object', 'ball', 'element']] }] }
           ],
           disqualifiers: [
             { phrases: ['sensor is broken', 'broken sensor', 'sensor is faulty', 'battery was low', 'battery is low', 'low battery'], feedback: 'The reading changed because of the environment (lighting, distance, angle), not because the sensor or battery failed.' }
@@ -499,14 +502,18 @@ public class CleanTeleOp extends OpMode {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'rgb-absolute', negatable: true, label: 'RGB measures absolute light intensity', hint: 'RGB numbers are raw brightness — more light raises every channel.',
-              phrases: ['absolute', 'brightness', 'intensity', 'raw light', 'how much light', 'all three channels', 'all channels', 'every channel', 'scale up', 'scale down', 'go up together', 'drop together', 'rise together'] },
-            { id: 'hue-ratio', negatable: true, label: 'Hue is a ratio between the channels', hint: 'Hue comes from how the red, green and blue channels compare to each other, not their size.',
-              phrases: ['ratio', 'ratios', 'relationship between', 'relative', 'proportion', 'proportions', 'compared to each other', 'relation between'] },
-            { id: 'lighting-effect', label: 'when light changes, RGB shifts but the ratio (Hue) stays about the same', hint: 'Dimmer light lowers all three channels together, so their ratio — and the Hue — barely moves.',
-              phrases: ['stays the same', 'stays roughly', 'stay the same', 'stays about', 'about the same', 'barely moves', 'stable', 'unchanged', 'roughly the same', "doesn't change", 'does not change', 'cancels out', 'cancel out', 'same amount', 'together'] }
+            { id: 'rgb-absolute', title: 'RGB is raw brightness', negatable: true, label: 'RGB measures absolute light intensity', hint: 'RGB numbers are raw brightness — more light raises every channel.',
+              phrases: ['absolute', 'brightness', 'intensity', 'raw light', 'how much light', 'how bright', 'how strong', 'raw amount', 'amount of light', 'count of light', 'all three channels', 'all channels', 'every channel', 'scale up', 'scale down', 'go up together', 'drop together', 'rise together'],
+              cooccur: [{ window: 3, groups: [['all', 'every', 'each', 'all three', 'all of them'], ['go up', 'go down', 'drop', 'rise', 'fall', 'shrink', 'smaller', 'bigger', 'follow along', 'scale']] }] },
+            { id: 'hue-ratio', title: 'Hue compares the channels', negatable: true, label: 'Hue is a ratio between the channels', hint: 'Hue comes from how the red, green and blue channels compare to each other, not their size.',
+              phrases: ['ratio', 'ratios', 'relationship between', 'relative', 'proportion', 'proportions', 'percentage', 'compared to each other', 'relation between'],
+              cooccur: [{ window: 5, groups: [['compare', 'against', 'versus', 'balance', 'split', 'stack up', 'bigger than', 'larger than'], ['each other', 'one another', 'the others', 'the other two', 'the rest', 'channel', 'between them', 'green', 'blue']] }] },
+            { id: 'lighting-effect', title: 'Hue stays about the same', label: 'when light changes, RGB shifts but the ratio (Hue) stays about the same', hint: 'Dimmer light lowers all three channels together, so their ratio — and the Hue — barely moves.',
+              phrases: ['stays the same', 'stays roughly', 'stay the same', 'stays about', 'about the same', 'nearly the same', 'almost the same', 'pretty much the same', 'basically the same', 'barely moves', 'barely change', 'hardly change', 'stays put', 'stable', 'unchanged', 'roughly the same', "doesn't change", 'does not change', 'cancels out', 'cancel out', 'same amount', 'together'],
+              cooccur: [{ window: 4, groups: [['hue', 'ratio', 'balance', 'split'], ['same', 'unchanged', 'stable', 'steady', 'stays', 'holds up']] },
+                { window: 4, groups: [['hue', 'ratio', 'balance', 'split'], ["doesn't", 'does not', "won't", 'barely', 'hardly'], ['change', 'move', 'shift']] }] }
           ],
           disqualifiers: [
             { phrases: ['hue photodiode', 'measures hue directly', 'dedicated hue', 'not affected by light at all', 'hue sensor'], feedback: 'Hue is computed from the same RGB channels, not measured by a separate part; it is more stable because it is a ratio, not because it ignores light.' }
@@ -524,14 +531,15 @@ public class CleanTeleOp extends OpMode {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 1.0,
+          minConcepts: 3,
           concepts: [
-            { id: 'spike-reaction', label: 'reacting to one noisy reading causes a false reaction', hint: 'One glitch would make the robot think something is suddenly close and do the wrong thing.',
-              phrases: ['outlier', 'spike', 'glitch', 'false', 'overreact', 'over-react', 'wrong decision', 'wrong thing', 'trigger', 'react to', 'reacting to', 'one reading', 'single reading', 'one bad', 'one noisy', 'individual reading', 'suddenly'] },
-            { id: 'averaging', negatable: true, label: 'an average blends the spike with its neighbours', hint: 'Averaging the last few readings dilutes a single bad value instead of acting on it.',
+            { id: 'spike-reaction', title: 'One spike misleads the robot', label: 'reacting to one noisy reading causes a false reaction', hint: 'One glitch would make the robot think something is suddenly close and do the wrong thing.',
+              phrases: ['outlier', 'spike', 'glitch', 'false', 'overreact', 'over-react', 'wrong decision', 'wrong thing', 'trigger', 'react to', 'reacting to', 'one reading', 'single reading', 'one bad', 'one noisy', 'individual reading', 'suddenly'],
+              cooccur: [{ window: 4, groups: [['act on', 'trust', 'believe', 'listen to', 'respond to', 'go by', 'goes by'], ['3', 'reading', 'number', 'value']] }] },
+            { id: 'averaging', title: 'An average dilutes it', negatable: true, label: 'an average blends the spike with its neighbours', hint: 'Averaging the last few readings dilutes a single bad value instead of acting on it.',
               phrases: ['average', 'averaging', 'averages', 'smooth', 'smooths', 'dilute', 'diluted', 'blend', 'blends', 'neighbours', 'neighbors', 'last three', 'last 3', 'window'] },
-            { id: 'value', label: 'the window-3 average at that point is (15 + 14 + 3) / 3 ≈ 10.7', hint: 'Average the reading with the two before it: (15 + 14 + 3) / 3 = 32 / 3 ≈ 10.7.',
-              phrases: ['10.7', '10.67', '10.6', '10.66', '32/3', '32 / 3', '10 2/3', 'about 11', 'around 11', 'approximately 11', 'roughly 11', 'nearly 11', '11'] }
+            { id: 'value', title: 'The average is about 10.7', label: 'the window-3 average at that point is (15 + 14 + 3) / 3 ≈ 10.7', hint: 'Average the reading with the two before it: (15 + 14 + 3) / 3 = 32 / 3 ≈ 10.7.',
+              phrases: ['10.7', '10.67', '10.6', '10.66', '32/3', '32 / 3', '32 over 3', '32 divided by 3', '10 2/3', 'ten and two thirds', '10 and two thirds', 'about 11', 'around 11', 'approximately 11', 'roughly 11', 'nearly 11', '11'] }
           ],
           disqualifiers: [
             { phrases: ['would show 15', 'would be 3', 'would show 3', 'ignores the bad value', 'ignore any reading', 'skips the bad', 'throws away'], feedback: 'A moving average includes every reading — it dilutes the spike rather than dropping it: (15 + 14 + 3) / 3 ≈ 10.7.' }
@@ -549,16 +557,20 @@ public class CleanTeleOp extends OpMode {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.75,
+          minConcepts: 3,
           concepts: [
-            { id: 'open-loop', label: 'open-loop runs a fixed command with no feedback', hint: 'Open-loop sets a power for a time and hopes; nothing checks the result.',
-              phrases: ['no feedback', 'without feedback', "doesn't check", 'does not check', 'hope', 'hopes', 'assumes', 'fixed time', 'fixed power', 'set time', 'just a command', 'blind', 'no sensor', 'no sensors', 'without sensors', "doesn't use sensors", 'does not use sensors', "doesn't measure", 'does not measure', 'without measuring', 'without checking', 'pre-planned', 'preplanned'] },
-            { id: 'closed-loop', label: 'closed-loop measures, compares and corrects repeatedly', hint: 'Closed-loop reads a sensor, compares to the target and adjusts the motors, over and over.',
-              phrases: ['measure', 'measures', 'measuring', 'sensor', 'sensors', 'compare', 'compares', 'correct', 'corrects', 'correcting', 'adjust', 'adjusts', 'adjusting', 'feedback'] },
-            { id: 'variation', negatable: true, label: 'closed-loop copes with real variation (battery, friction, slip)', hint: 'The same command gives different results when battery voltage, friction or wheel slip change.',
+            { id: 'open-loop', title: 'Open-loop never checks', label: 'open-loop runs a fixed command with no feedback', hint: 'Open-loop sets a power for a time and hopes; nothing checks the result.',
+              phrases: ['no feedback', 'without feedback', "doesn't check", 'does not check', 'hope', 'hopes', 'assumes', 'fixed time', 'fixed power', 'set time', 'just a command', 'blind', 'no sensor', 'no sensors', 'without sensors', "doesn't use sensors", 'does not use sensors', "doesn't measure", 'does not measure', 'without measuring', 'without checking', 'pre-planned', 'preplanned'],
+              cooccur: [{ window: 2, groups: [['never', 'not', 'no', 'nothing', 'without', "doesn't", "don't", "isn't"], ['check', 'look', 'measure', 'know', 'see', 'verify', 'feedback']] }] },
+            { id: 'closed-loop', title: 'Closed-loop measures and corrects', label: 'closed-loop measures, compares and corrects repeatedly', hint: 'Closed-loop reads a sensor, compares to the target and adjusts the motors, over and over.',
+              phrases: ['measure', 'measures', 'measuring', 'sensor', 'sensors', 'compare', 'compares', 'correct', 'corrects', 'correcting', 'adjust', 'adjusts', 'adjusting', 'feedback'],
+              cooccur: [{ window: 8, groups: [['how far', 'error', 'gap', 'difference', 'distance'], ['target', 'goal', 'setpoint', 'want', 'should be']] }] },
+            { id: 'variation', title: 'A real source of variation', negatable: true, label: 'closed-loop copes with real variation (battery, friction, slip)', hint: 'The same command gives different results when battery voltage, friction or wheel slip change.',
               phrases: ['battery', 'voltage', 'friction', 'slip', 'slipping', 'wheel slip', 'weight', 'variation', 'varies', 'vary', 'noise', 'noisy', 'not deterministic', 'unpredictable'] },
-            { id: 'loop-flow', label: 'the loop is information flowing sensor \u2192 controller \u2192 motor \u2192 world \u2192 sensor', hint: 'The motors move the robot, the sensor measures the result, and that measurement feeds back into the controller.',
-              phrases: ['sensor to', 'sensors to', 'feeds back', 'fed back', 'flows back', 'back to the controller', 'back into', 'output feeds', 'controller', 'motor', 'motors', 'robot moves', 'measure the result', 'measures the result', 'reads again', 'read again', 'repeat', 'flow of information', 'information flows'] }
+            { id: 'loop-flow', title: 'What flows around the loop', label: 'the loop is information flowing sensor \u2192 controller \u2192 motor \u2192 world \u2192 sensor', hint: 'The motors move the robot, the sensor measures the result, and that measurement feeds back into the controller.',
+              phrases: ['sensor to', 'sensors to', 'feeds back', 'fed back', 'flows back', 'back to the controller', 'back into', 'output feeds', 'robot moves', 'measure the result', 'measures the result', 'reads again', 'read again', 'measure again', 'flow of information', 'information flows'],
+              cooccur: [{ window: 6, groups: [['sensor', 'encoder', 'odometry', 'dead wheels', 'pods', 'measurement', 'reading', 'position'], ['code', 'controller', 'hub', 'program', 'brain']] },
+                { window: 5, groups: [['the loop'], ['information', 'info', 'measurement', 'data', 'position', 'reading']] }] }
           ],
           disqualifiers: [
             { phrases: ['while loop', 'infinite loop', 'for loop', 'stuck in a loop', 'code loop'], feedback: 'The "loop" is the physical flow of information (sensor \u2192 controller \u2192 motor \u2192 robot \u2192 sensor), not a loop statement in code.' },
@@ -799,14 +811,15 @@ public void loop() {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'battery', negatable: true, label: 'battery voltage changes the speed for the same power', hint: 'Motor power is a fraction of battery voltage, and the battery drains during a match.',
+            { id: 'battery', title: 'Battery voltage drops', negatable: true, label: 'battery voltage changes the speed for the same power', hint: 'Motor power is a fraction of battery voltage, and the battery drains during a match.',
               phrases: ['battery', 'voltage', 'drains', 'charge', 'volts'] },
-            { id: 'friction-slip-weight', negatable: true, label: 'friction, wheel slip, surface or weight vary', hint: 'Floor surface, dust, wheel slip, load and motor temperature all change how far the wheels move the robot.',
+            { id: 'friction-slip-weight', title: 'Friction, slip or weight', negatable: true, label: 'friction, wheel slip, surface or weight vary', hint: 'Floor surface, dust, wheel slip, load and motor temperature all change how far the wheels move the robot.',
               phrases: ['friction', 'slip', 'slipping', 'weight', 'load', 'heavier', 'carpet', 'tile', 'tiles', 'dust', 'dusty', 'temperature', 'surface', 'traction'] },
-            { id: 'no-feedback', label: 'nothing measures the distance, so nothing corrects the error', hint: 'Time-based driving has no feedback — no encoder or sensor tells the code how far it really went.',
-              phrases: ['no feedback', 'without feedback', 'nothing is measuring', 'nothing measures', 'not measuring', "doesn't measure", 'does not measure', 'never corrected', 'no correction', "can't correct", 'cannot correct', 'no sensor', 'no sensors', 'open loop', 'open-loop', 'blind', "doesn't check", 'no encoder', 'no encoders', 'time-based', 'time based', 'nothing to correct'] }
+            { id: 'no-feedback', title: 'Nothing measures the distance', label: 'nothing measures the distance, so nothing corrects the error', hint: 'Time-based driving has no feedback — no encoder or sensor tells the code how far it really went.',
+              phrases: ['no feedback', 'without feedback', 'nothing is measuring', 'nothing measures', 'not measuring', "doesn't measure", 'does not measure', 'never corrected', 'no correction', "can't correct", 'cannot correct', 'no sensor', 'no sensors', 'open loop', 'open-loop', 'blind', "doesn't check", 'no encoder', 'no encoders', 'time-based', 'time based', 'nothing to correct', "can't fix", 'cannot fix', 'no way to fix', 'no way to correct'],
+              cooccur: [{ window: 3, groups: [['never', 'not', 'no', 'nothing', 'nobody', 'without', "doesn't", "don't", "isn't", "can't"], ['check', 'measure', 'know', 'see', 'find out', 'watch', 'track', 'idea', 'feedback']] }] }
           ],
           disqualifiers: [
             { phrases: ['does travel the same', 'always the same speed', 'same distance every time', 'travels the same distance', 'will be the same'], feedback: 'The same power command really does give different distances — battery voltage and friction change the result.' }
@@ -824,13 +837,16 @@ public void loop() {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'stiff-pull', negatable: true, label: 'a stiff spring pulls too hard / accelerates the robot aggressively', hint: 'With a high kP the "spring" is stiff: even a small error produces a strong pull.',
-              phrases: ['stiff', 'too strong', 'pulls too hard', 'pull too hard', 'pulled too hard', 'hard pull', 'aggressive', 'accelerates hard', 'too much force', 'yanks', 'yank', 'strong pull', 'too hard'] },
-            { id: 'overshoot', negatable: true, label: 'the robot overshoots because it cannot stop instantly', hint: 'Momentum carries the robot past the target.',
-              phrases: ['overshoot', 'past the target', 'past the setpoint', 'past it', "can't stop", 'cannot stop', 'momentum', 'carries it past', 'blows past', 'goes past', 'shoots past', 'flies past'] },
-            { id: 'oscillation', negatable: true, label: 'it gets pulled back and forth \u2014 oscillation', hint: 'Pulled back past the target again and again, the robot oscillates instead of settling.',
+            { id: 'stiff-pull', title: 'Pulls too hard', negatable: true, label: 'a stiff spring pulls too hard / accelerates the robot aggressively', hint: 'With a high kP the "spring" is stiff: even a small error produces a strong pull.',
+              phrases: ['stiff', 'too strong', 'pulls too hard', 'pull too hard', 'pulled too hard', 'hard pull', 'aggressive', 'accelerates hard', 'too much force', 'yanks', 'yank', 'strong pull', 'too hard', 'tight', 'full power'],
+              cooccur: [{ window: 3, groups: [['pull', 'tug', 'yank', 'drag', 'push', 'shove', 'force'], ['hard', 'harder', 'huge', 'big', 'strong', 'stronger', 'too much', 'way too']] }] },
+            { id: 'overshoot', title: 'Overshoots the target', negatable: true, label: 'the robot overshoots because it cannot stop instantly', hint: 'Momentum carries the robot past the target.',
+              phrases: ['overshoot', 'past the target', 'past the setpoint', 'past it', "can't stop", 'cannot stop', 'momentum', 'carries it past', 'blows past', 'goes past', 'shoots past', 'flies past'],
+              cooccur: [{ window: 2, groups: [['fly', 'goes', 'went', 'roll', 'shoot', 'blow', 'zoom', 'coast', 'end up', 'slide'], ['past', 'by', 'beyond', 'through']] },
+                { window: 3, groups: [['too fast'], ['stop', 'brake']] }] },
+            { id: 'oscillation', title: 'Back and forth: oscillation', negatable: true, label: 'it gets pulled back and forth \u2014 oscillation', hint: 'Pulled back past the target again and again, the robot oscillates instead of settling.',
               phrases: ['oscillat', 'back and forth', 'back-and-forth', 'bounce', 'bounces', 'bouncing', 'never settles', "doesn't settle", 'keeps correcting', 'keeps overshooting'] }
           ],
           disqualifiers: [
@@ -849,13 +865,15 @@ public void loop() {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'heading-formula', negatable: true, label: 'heading change = (right − left) ÷ track width', hint: 'The difference between the left and right wheel distances is divided by the track width.',
+            { id: 'heading-formula', title: 'Difference over track width', negatable: true, label: 'heading change = (right − left) ÷ track width', hint: 'The difference between the left and right wheel distances is divided by the track width.',
               phrases: ['divid', 'divisor', 'difference between the left', 'difference between left', 'left and right wheel', 'left/right', 'right minus left', 'right - left', 'wheel difference', 'divided by'] },
-            { id: 'heading-drift', negatable: true, label: 'the computed heading under-reports turning and drifts from the true heading', hint: 'Dividing by a bigger number makes every heading change smaller than reality, and the error accumulates.',
-              phrases: ['heading drift', 'heading drifts', 'heading slowly', 'under-report', 'under report', 'underreport', 'less than the real', 'smaller than', 'changes less', 'drifts away', 'drift away', 'wrong heading', 'heading is wrong', 'heading will be wrong', 'heading error', 'accumulate', 'compound', 'builds up', 'too small', 'reported heading'] },
-            { id: 'position-drift', negatable: true, label: 'each position step is added along the wrong heading, so x/y curve away', hint: 'Every Δx/Δy uses cos/sin of the estimated heading — a wrong angle points each step slightly sideways.',
+            { id: 'heading-drift', title: 'Heading under-reports and drifts', negatable: true, label: 'the computed heading under-reports turning and drifts from the true heading', hint: 'Dividing by a bigger number makes every heading change smaller than reality, and the error accumulates.',
+              phrases: ['heading drift', 'heading drifts', 'heading slowly', 'under-report', 'under report', 'underreport', 'less than the real', 'smaller than', 'changes less', 'drifts away', 'drift away', 'wrong heading', 'heading is wrong', 'heading will be wrong', 'heading error', 'accumulate', 'compound', 'builds up', 'too small', 'reported heading', 'under-count', 'undercount'],
+              cooccur: [{ window: 3, groups: [['turn', 'heading', 'angle', 'rotation'], ['less', 'smaller', 'too small', 'shrink', 'under']] },
+                { window: 3, groups: [['error', 'mismatch', 'miss', 'mistake'], ['add up', 'pile up', 'stack up', 'build up', 'grow', 'accumulat', 'compound']] }] },
+            { id: 'position-drift', title: 'Position drifts sideways', negatable: true, label: 'each position step is added along the wrong heading, so x/y curve away', hint: 'Every Δx/Δy uses cos/sin of the estimated heading — a wrong angle points each step slightly sideways.',
               phrases: ['along the wrong heading', 'direction of the estimated heading', 'wrong direction', 'uses the heading', 'trig', 'cos', 'sin', 'x and y', 'x/y', 'curves away', 'sideways', 'position drift', 'position drifts', 'drift sideways', 'each step', 'every step', 'each little step', 'position update', 'position estimate', 'wrong angle'] }
           ],
           disqualifiers: [
@@ -874,17 +892,20 @@ public void loop() {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'endpoints', negatable: true, label: 'starts at (24, 24) and ends at (120, 24)', hint: 'The curve begins at the start pose and finishes at the end pose.',
+            { id: 'endpoints', title: 'Where it starts and ends', negatable: true, label: 'starts at (24, 24) and ends at (120, 24)', hint: 'The curve begins at the start pose and finishes at the end pose.',
               phrases: ['starts at', 'start at', 'begins at', 'ends at', 'end at', 'finishes at', '24 24', '120 24', 'from 24', 'to 120', 'start pose', 'end pose'] },
-            { id: 'arc-direction', label: 'it arcs upward toward the control point without passing through it', hint: 'The control point pulls the curve toward it like a magnet, but the path never reaches it.',
-              phrases: ['toward', 'towards', 'upward', 'upwards', 'bows', 'bow', 'arcs', 'arc', 'hump', 'bulge', 'bulges', 'curves up', 'positive y', '+y', 'higher y', 'does not touch', "doesn't touch", "doesn't pass through", 'does not pass through', 'without touching', 'without passing', "doesn't reach", 'does not reach', "won't touch", 'pulled toward', 'pulls the curve', 'magnet', 'never touches', 'never reaches'] },
-            { id: 'why-curve', negatable: true, label: 'a curve avoids obstacles or keeps the motion smooth and fast', hint: 'Curves go around things and let the robot keep speed instead of stop-and-turn corners.',
-              phrases: ['obstacle', 'obstacles', 'around', 'avoid', 'smooth', 'smoother', 'continuous', 'maintain speed', 'keep speed', 'keeps speed', 'without stopping', 'stop and turn', 'stop-and-turn', 'sharp corner', 'sharp corners', 'corners', 'approach angle', 'better angle', 'faster', 'saves time', 'wastes time', 'accelerat', 'decelerat'] }
+            { id: 'arc-direction', title: 'Arcs toward, never through', label: 'it arcs upward toward the control point without passing through it', hint: 'The control point pulls the curve toward it like a magnet, but the path never reaches it.',
+              phrases: ['toward', 'towards', 'upward', 'upwards', 'bows', 'bow', 'arcs', 'arc', 'hump', 'bulge', 'bulges', 'curves up', 'positive y', 'higher y', 'does not touch', "doesn't touch", "doesn't pass through", 'does not pass through', 'without touching', 'without passing', "doesn't reach", 'does not reach', "won't touch", 'pulled toward', 'pulls the curve', 'magnet', 'never touches', 'never reaches'],
+              cooccur: [{ window: 2, groups: [['bend', 'curve', 'arc', 'swing', 'bulge', 'rise', 'lean', 'swerve', 'bow'], ['up', 'upward', 'toward', 'higher']] }] },
+            { id: 'why-curve', title: 'Why choose a curve', label: 'a curve avoids obstacles or keeps the motion smooth and fast', hint: 'Curves go around things and let the robot keep speed instead of stop-and-turn corners.',
+              phrases: ['obstacle', 'obstacles', 'avoid', 'smooth', 'smoother', 'continuous', 'maintain speed', 'keep speed', 'keeps speed', 'without stopping', 'stop and turn', 'stop-and-turn', 'sharp corner', 'sharp corners', 'corners', 'approach angle', 'better angle', 'faster', 'saves time', 'wastes time', 'accelerat', 'decelerat'],
+              cooccur: [{ window: 3, groups: [['around', 'over', 'dodge', 'avoid'], ['it', 'something', 'obstacle', 'robot', 'pole', 'structure', 'stuff', 'things', 'in the way', 'blocking']] },
+                { window: 2, groups: [['keep', 'maintain', 'hold'], ['speed', 'moving', 'momentum']] }] }
           ],
           disqualifiers: [
-            { phrases: ['goes through the control point', 'passes through the control point', 'through the control point', 'reaches the control point', 'touches the control point', 'hits the control point'], feedback: 'A control point shapes the curve like a magnet \u2014 the path bends toward it but never passes through it.' },
+            { negatable: true, phrases: ['goes through the control point', 'passes through the control point', 'through the control point', 'reaches the control point', 'touches the control point', 'hits the control point'], feedback: 'A control point shapes the curve like a magnet \u2014 the path bends toward it but never passes through it.' },
             { phrases: ['two lines', 'two straight', 'corner at the control', 'straight to 72', 'straight line to the control'], feedback: 'The result is one smooth arc, not two straight segments meeting at a corner.' }
           ]
         }
@@ -900,14 +921,15 @@ public void loop() {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'steady-state', label: 'steady-state error: at a small error P is too weak to beat gravity/friction', hint: 'Near the target the error is tiny, so kP × error is not enough force to move a heavy arm.',
+            { id: 'steady-state', title: 'Steady-state error explained', label: 'steady-state error: at a small error P is too weak to beat gravity/friction', hint: 'Near the target the error is tiny, so kP × error is not enough force to move a heavy arm.',
               phrases: ['steady-state', 'steady state', 'stops short', 'stopping short', 'too weak', 'not enough power', 'not enough force', "can't overcome", 'cannot overcome', 'overcome gravity', 'fight gravity', 'against gravity', 'friction is winning', 'friction wins', 'spring is too weak', 'small error', 'tiny error', 'not enough to lift'] },
-            { id: 'integral-feedforward', negatable: true, label: 'add the integral (impatience) and/or feedforward (anti-gravity) term', hint: 'The integral term builds up while the error persists; a feedforward term supplies the constant holding force against gravity.',
+            { id: 'integral-feedforward', title: 'Add integral or feedforward', negatable: true, label: 'add the integral (impatience) and/or feedforward (anti-gravity) term', hint: 'The integral term builds up while the error persists; a feedforward term supplies the constant holding force against gravity.',
               phrases: ['integral', 'ki', 'impatience', 'impatient', 'accumulat', 'builds up', 'build up', 'feedforward', 'feed forward', 'feed-forward', 'kf', 'kg', 'anti-gravity', 'anti gravity', 'antigravity', 'holding force', 'constant power', 'baseline', 'constant force'] },
-            { id: 'kp-risk', label: 'raising kP alone risks overshoot and oscillation', hint: 'A stiffer spring may fix the short stop but will overshoot and oscillate.',
-              phrases: ['oscillat', 'overshoot', 'unstable', 'too stiff', 'bounce', "don't just", 'dont just', 'risk', 'risks', 'risky', 'crank', 'cranking', 'just raising kp', 'just increasing kp'] }
+            { id: 'kp-risk', title: 'Raising kP risks oscillation', label: 'raising kP alone risks overshoot and oscillation', hint: 'A stiffer spring may fix the short stop but will overshoot and oscillate.',
+              phrases: ['oscillat', 'overshoot', 'unstable', 'too stiff', 'bounce', "don't just", 'dont just', 'risk', 'risks', 'risky', 'crank', 'cranking', 'just raising kp', 'just increasing kp', "shouldn't just", 'back and forth', 'back-and-forth', 'wobble', 'jitter', 'shake'],
+              cooccur: [{ window: 2, groups: [['fly', 'swing', 'shoot', 'goes', 'went', 'blow', 'zoom'], ['past', 'beyond', 'by']] }] }
           ],
           disqualifiers: [
             { phrases: ['damping will push', 'damper will push', 'add more kd', 'increase kd', 'raise kd', 'more kd'], feedback: 'The derivative term (the damper) only resists motion — it cannot push the arm the rest of the way.' }
@@ -1208,19 +1230,19 @@ public class Constants {
         type: 'written_answer',
         minWords: 40,
         rubric: {
-          threshold: 0.75,
+          minConcepts: 3,
           concepts: [
-            { id: 'hardware', negatable: true, label: 'a hardware or wiring hypothesis', hint: 'Could the motor, its cable, or the hub port be the problem?',
-              phrases: ['wiring', 'wire', 'wires', 'cable', 'cables', 'port', 'unplugged', 'plugged', 'motor is dead', 'motor itself', 'burned', 'burnt', 'hardware', 'hub', 'power', 'battery', 'loose connection', 'connector'] },
-            { id: 'config', label: 'a configuration hypothesis (Hardware Map name mismatch)', hint: 'Does the name in the code match the robot configuration on the Driver Hub?',
-              phrases: ['config', 'configuration', 'hardware map', 'hardwaremap', 'name', 'named', 'names', 'mismatch', 'driver hub', 'robot controller'] },
-            { id: 'input', label: 'an input hypothesis (gamepad not paired / wrong button)', hint: 'Is the gamepad registered as the right driver, and is the button press reaching the code?',
-              phrases: ['gamepad', 'controller', 'paired', 'pair', 'start+a', 'start a', 'start + a', 'button mapping', 'wrong button', 'input', 'joystick', 'registered'] },
-            { id: 'tests', label: 'tests that need no code change', hint: 'Swap a port, run the motor from the configuration screen, compare names, watch the gamepad indicator or telemetry.',
+            { id: 'hardware', title: 'A hardware or wiring guess', negatable: true, label: 'a hardware or wiring hypothesis', hint: 'Could the motor, its cable, or the hub port be the problem?',
+              phrases: ['wiring', 'wire', 'wires', 'cable', 'cables', 'port', 'unplugged', 'plugged', 'motor is dead', 'motor itself', 'burned', 'burnt', 'hardware', 'the hub', 'control hub', 'expansion hub', 'hub port', 'power', 'battery', 'loose connection', 'connector'] },
+            { id: 'config', title: 'A configuration name guess', label: 'a configuration hypothesis (Hardware Map name mismatch)', hint: 'Does the name in the code match the robot configuration on the Driver Hub?',
+              phrases: ['config', 'configuration', 'hardware map', 'hardwaremap', 'name', 'named', 'names', 'mismatch', 'robot controller'] },
+            { id: 'input', title: 'A gamepad or input guess', label: 'an input hypothesis (gamepad not paired / wrong button)', hint: 'Is the gamepad registered as the right driver, and is the button press reaching the code?',
+              phrases: ['gamepad', 'controller', 'paired', 'pair', 'start a', 'start + a', 'button mapping', 'wrong button', 'input', 'joystick', 'registered'] },
+            { id: 'tests', title: 'Tests without code changes', label: 'tests that need no code change', hint: 'Swap a port, run the motor from the configuration screen, compare names, watch the gamepad indicator or telemetry.',
               phrases: ['swap', 'swapping', 'config screen', 'configuration screen', 'test the motor', 'run it from', 'run the motor', 'check the name', 'compare the name', 'compare', 'read the', 'press start', 'indicator', 'icon', 'telemetry', 'check the', 'look at', 'watch', 'plug into', 'try a different', 'test screen', 'without touching the code', 'without changing code'] }
           ],
           disqualifiers: [
-            { phrases: ['change the code', 'add a print', 'change the button to', 'edit the code', 'rewrite the', 'add a print statement'], feedback: 'The tests must work without changing code \u2014 use the configuration screen, telemetry, port swaps and the gamepad indicator instead.' }
+            { negatable: true, phrases: ['change the code to', 'change the code so', 'edit the code to', 'edit the code so', 'modify the code to', 'add a print', 'change the button to', 'rewrite the code', 'add a print statement'], feedback: 'The tests must work without changing code \u2014 use the configuration screen, telemetry, port swaps and the gamepad indicator instead.' }
           ]
         }
       }
@@ -1235,18 +1257,20 @@ public class Constants {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.67,
+          minConcepts: 2,
           concepts: [
-            { id: 'category', negatable: true, label: 'a timing (intermittent) or integration bug', hint: 'Bugs that appear only some of the time are timing bugs; two parts fighting is an integration bug.',
+            { id: 'category', title: 'Timing or integration bug', negatable: true, label: 'a timing (intermittent) or integration bug', hint: 'Bugs that appear only some of the time are timing bugs; two parts fighting is an integration bug.',
               phrases: ['timing', 'intermittent', 'race condition', 'race', 'non-deterministic', 'nondeterministic', 'not deterministic', 'integration'] },
-            { id: 'reasoning', label: 'it only fails sometimes, so something varies between runs', hint: 'A bug that is not reproducible every run depends on something that changes — timing, sensor noise, loop speed.',
-              phrases: ["isn't reproducible", 'not reproducible', "doesn't happen every", 'not every time', 'only sometimes', 'varies between runs', 'something that varies', 'depends on', 'works sometimes', 'sometimes works', 'most of the time', '8 out of 10', '8/10', 'not consistent', 'inconsistent', 'random', 'sometimes fails', 'occasionally'] },
-            { id: 'approach', negatable: true, label: 'log/telemetry every loop and compare good and bad runs', hint: 'Record state transitions and sensor values each loop so you can see what was different when it failed.',
+            { id: 'reasoning', title: 'It fails only sometimes', label: 'it only fails sometimes, so something varies between runs', hint: 'A bug that is not reproducible every run depends on something that changes — timing, sensor noise, loop speed.',
+              phrases: ["isn't reproducible", 'not reproducible', "doesn't happen every", 'not every time', 'only sometimes', 'varies between runs', 'something that varies', 'depends on', 'works sometimes', 'sometimes works', 'most of the time', '8 out of 10', '8/10', 'not consistent', 'inconsistent', 'random', 'sometimes fails', 'occasionally'],
+              cooccur: [{ window: 4, groups: [['different', 'change', 'vary', 'differ'], ['between runs', 'run to run', 'each run', 'every run', 'each time', 'every time', 'each drive', 'each match', 'every match']] },
+                { window: 3, groups: [['only'], ['sometimes', 'occasionally', 'once in a while', 'now and then', 'some runs']] }] },
+            { id: 'approach', title: 'Log and compare runs', negatable: true, label: 'log/telemetry every loop and compare good and bad runs', hint: 'Record state transitions and sensor values each loop so you can see what was different when it failed.',
               phrases: ['log', 'logging', 'telemetry', 'record', 'compare a good run', 'compare', 'reproduce', 'capture', 'isbusy', 'timeout', 'state transition', 'state transitions', 'watch', 'every loop', 'each loop'] }
           ],
           disqualifiers: [
-            { phrases: ['logic bug', 'configuration bug', 'config bug'], feedback: 'Logic and configuration bugs fail the same way every run; an 8-of-10 failure points to a timing (or integration) bug.' },
-            { phrases: ['compile error', 'syntax error', 'rebuild the code', 'rebuild it'], feedback: 'Code that compiles and runs 8 of 10 times has no compile error — this is a runtime, timing-type bug.' }
+            { negatable: true, phrases: ['is a logic bug', "it's a logic bug", 'probably a logic bug', 'must be a logic bug', 'is a configuration bug', "it's a configuration bug", 'is a config bug', "it's a config bug"], feedback: 'Logic and configuration bugs fail the same way every run; an 8-of-10 failure points to a timing (or integration) bug.' },
+            { negatable: true, phrases: ['compile error', 'syntax error', 'rebuild the code', 'rebuild it'], feedback: 'Code that compiles and runs 8 of 10 times has no compile error — this is a runtime, timing-type bug.' }
           ]
         }
       }
@@ -1261,19 +1285,21 @@ public class Constants {
         type: 'written_answer',
         minWords: 30,
         rubric: {
-          threshold: 0.75,
+          minConcepts: 3,
           concepts: [
-            { id: 'masks', label: 'the sleep masks the symptom without explaining the cause', hint: 'The motor still fails for the same underlying reason; the sleep just changes the timing so it shows less.',
-              phrases: ['mask', 'masks', 'hides', 'hide', 'hidden', 'symptom', "doesn't explain", 'does not explain', 'still fails', 'still happens', 'same reason', 'underlying', 'actual cause', 'real cause', 'root cause', 'covers up', 'papers over', 'band-aid', 'bandaid'] },
-            { id: 'side-effect', negatable: true, label: 'sleep stalls the loop and makes everything laggy', hint: 'A 200 ms sleep blocks the whole control loop, so every other control feels slow.',
-              phrases: ['slow', 'slower', 'lag', 'laggy', 'stall', 'stalls', 'blocks', 'blocking', 'loop time', 'freezes', 'delay', 'delays', 'unresponsive', 'other controls', 'whole loop', 'loop slower'] },
-            { id: 'root-cause', negatable: true, label: 'a plausible root cause: power overwritten elsewhere, missed short presses, loop timing, wiring/config', hint: 'Look for two places setting the motor power, a loop too slow to catch short presses, or a wiring/config issue.',
-              phrases: ['overwrit', 'overrid', 'two places', 'set twice', 'somewhere else', 'later in the loop', 'another', 'missed', 'misses', 'loop is too slow', 'loop too slow', 'short press', 'debounce', 'wiring', 'config', 'state machine', 'reset', 'conflict', 'fighting'] },
-            { id: 'investigate', negatable: true, label: 'investigate with telemetry/logging of the button and motor power', hint: 'Show the button state and the motor power each loop so you can see what happens on a missed press.',
+            { id: 'masks', title: 'The sleep only hides it', label: 'the sleep masks the symptom without explaining the cause', hint: 'The motor still fails for the same underlying reason; the sleep just changes the timing so it shows less.',
+              phrases: ['mask', 'masks', 'hides', 'hide', 'hidden', 'symptom', "doesn't explain", 'does not explain', 'still fails', 'still happens', 'same reason', 'underlying', 'covers up', 'papers over', 'band-aid', 'bandaid', "doesn't fix", 'come back'],
+              cooccur: [{ window: 3, groups: [['nobody', 'no one', 'nothing', "doesn't", "don't", 'never', 'not', 'no'], ['why', 'explain', 'figure out', 'find out']] }] },
+            { id: 'side-effect', title: 'Everything else gets laggy', negatable: true, label: 'sleep stalls the loop and makes everything laggy', hint: 'A 200 ms sleep blocks the whole control loop, so every other control feels slow.',
+              phrases: ['slow', 'slower', 'lag', 'laggy', 'stall', 'stalls', 'blocks', 'blocking', 'loop time', 'freezes', 'delay', 'delays', 'unresponsive', 'sluggish', 'jerky', 'pause', 'other controls', 'whole loop', 'loop slower'] },
+            { id: 'root-cause', title: 'A likely root cause', negatable: true, label: 'a plausible root cause: power overwritten elsewhere, missed short presses, loop timing, wiring/config', hint: 'Look for two places setting the motor power, a loop too slow to catch short presses, or a wiring/config issue.',
+              phrases: ['overwrit', 'overrid', 'two places', 'set twice', 'somewhere else', 'later in the loop', 'another', 'loop is too slow', 'loop too slow', 'short press', 'debounce', 'wiring', 'config', 'state machine', 'reset', 'conflict', 'fighting'],
+              cooccur: [{ window: 6, groups: [['loop'], ['miss', 'catch', 'too slow']] }] },
+            { id: 'investigate', title: 'How you would investigate', negatable: true, label: 'investigate with telemetry/logging of the button and motor power', hint: 'Show the button state and the motor power each loop so you can see what happens on a missed press.',
               phrases: ['telemetry', 'log', 'logging', 'print', 'watch', 'trace', 'look for', 'search', 'investigate', 'check whether', 'check if', 'check for', 'see what', 'find out'] }
           ],
           disqualifiers: [
-            { phrases: ['is a root cause fix', 'use 500', 'not enough time', 'needs time to respond', 'longer sleep', 'more sleep', '500 ms', '500ms'], feedback: 'A longer sleep is still a symptom fix — the motor does not need "time to respond"; something else is dropping the command.' }
+            { negatable: true, phrases: ['is a root cause fix', 'use 500', 'not enough time', 'needs time to respond', 'longer sleep', 'more sleep', '500 ms', '500ms'], feedback: 'A longer sleep is still a symptom fix — the motor does not need "time to respond"; something else is dropping the command.' }
           ]
         }
       }
