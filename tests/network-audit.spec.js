@@ -101,7 +101,7 @@ test('full student session makes only same-origin static GETs', async ({ page, c
   await page.click('#les-wsubmit-theory-sensor-physics');
   const fb = page.locator('#les-wfeedback-theory-sensor-physics');
   await expect(fb).toContainText(/Understanding Confirmed|Keep Thinking/);
-  await expect(fb).toContainText(/\d+\/100/);
+  await expect(fb.locator('.theory-count')).toContainText(/\d of 3 key ideas/);
   s = await readState(page);
   const ta = s.curriculum.phases.phase3.theoryAnswers['theory-sensor-physics'];
   expect(ta.status).toBe('graded');
