@@ -455,7 +455,8 @@ R-Tracker/
   `driverStationPose`, `parseCssColor`, `parseSTL`, `PerfLadder`). The HIVE and FLOWERS are opaque
   shapes built only from the numbers in `COLLISION_ZONES` and what `assets/biobuzz.webp` shows; each
   element's box equals its zone (a unit test, ±0.5 in), so no `InstancedMesh` in field elements. Robot:
-  18 × 18 × 14 in (x/z follow `cfg.robotSz`), aluminium channel, Control Hub, battery, rear uprights, an
+  18 × 18 × 14 in (x/z follow `cfg.robotSz`), aluminium channel, Control Hub, battery, two slim uprights
+  on the back edge (they never stand in the chase view ahead; a unit test checks the sight lines), an
   alliance-colour front bumper, four 96 mm mecanum wheels whose 40 rollers are one `InstancedMesh`
   (a unit test checks from the mesh that drive.js's forward / strafe / turn patterns move the robot
   that way; top rollers form an X). Walls 12 in, clear polycarbonate between aluminium rails, corner
@@ -463,19 +464,27 @@ R-Tracker/
   (materials via the palette, lights / fog / background via `bind()`); no hex in either file (a test
   checks). Output is sRGB (`renderer.outputEncoding`, field texture `encoding`): material and light
   colours are converted to linear, background and fog take the token as is (r128 clears without
-  encoding and fogs after the encode), so the background is exactly `--bg`. Cameras: orbit, chase,
+  encoding and fogs after the encode), so the background is exactly `--bg`. Cameras: orbit, chase
+  (52 in back, 40 in up, looking 40 in ahead: the whole robot, the next checkpoint and two tiles ahead
+  in frame; by a wall it stands outside the field and looks over it; over the HIVE it rises clear),
   driver station (both alliances behind the SOUTH wall — field-centric stays "up is up" — red west,
   blue east, `DRIVER_STATIONS`); **C** cycles them and **V** switches 2D / 3D (never with Ctrl/Cmd/Alt
   or in a form field); the camera buttons (`#cam-toggle`) show only in 3D. Detail: `PerfLadder` over
   rAF-interval p90 windows (stalls > 100 ms ignored, settles after entering 3D / resizes / tier changes)
   steps tier 0 (pixel ratio ≤ 2, PCF soft shadows 1024) → 1 (ratio 1) → 2 (basic shadows 512, shaders
-  recompiled, map disposed) → 3 (no shadows, plain wheels) → 4 (ratio 0.75); a step up that turns slow
-  again pins that tier out of reach, so it never oscillates. No WebGL (or a lost context): `init3D()`
+  recompiled, map disposed) → 3 (no shadows, plain wheels) → 4 (ratio 0.75). Every step down is a
+  trial: unless the next windows are ≥ 10% faster it tries the next tier against the same baseline,
+  and if none helps it goes back and never steps below that tier again, so it never settles on a tier
+  slower than the one above; a step up that turns slow again pins that tier out of reach, so it never
+  oscillates. No WebGL (or a lost context): `init3D()`
   fails cleanly, the page stays 2D, the 3D button gets `aria-disabled` and `#view3d-status`
-  (`role="status"`) says why. Levels draw their path, corridor, checkpoints (pending / target / done) and
-  pace ghost. The STL model is cached in `rt-stl-model` only once accepted; a cache that fails to
+  (`role="status"`) says why. Levels draw their path and corridor (flat decals just above the tiles),
+  checkpoints (pending / done discs; the target is an open ring with a slim pillar and a halo) and the
+  pace ghost, which fades near the camera and in the chase view shows only once it is clearly ahead of
+  the robot (`ghostFade`), so nothing translucent sits between the chase camera and the robot. The STL model is cached in `rt-stl-model` only once accepted; a cache that fails to
   restore is removed. Test hooks: `__RT_NO_WEBGL`, `RT_3D_SIM_SLOW_MS`, `RT_3D_PIN_TIER`,
-  `RT_3D_CAMERA_OVERRIDE`; `RT3D.stats()` is a read-only summary. `switchMode()` and the touch sticks
+  `RT_3D_CAMERA_OVERRIDE` (`RT_3D_SIM_SLOW_MS` takes a number or one per tier); `RT3D.stats()` is a
+  read-only summary (incl. where the robot and the next checkpoint project on screen). `switchMode()` and the touch sticks
   re-lay out through `relayout()` (ui.js), so the 3D canvas follows them.
 - The driver coach is rule-based (`js/teleop/coach.js`), not an LLM. Reports persist to
   `driver.coachReports`.
