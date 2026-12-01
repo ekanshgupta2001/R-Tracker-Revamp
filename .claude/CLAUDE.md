@@ -105,7 +105,8 @@ query string and no body.
 - **Frontend:** Vanilla HTML/CSS/JavaScript. No framework, no bundler, no build step.
 - **Scripts:** plain `<script src>` files that expose globals from IIFEs (`window.RTStore`,
   `window.renderLessons`, …). **Not** ES modules — the whole codebase uses classic scripts and `var`.
-- **3D:** Three.js r128 vendored at `vendor/three/`.
+- **3D:** Three.js r128 vendored at `vendor/three/`; TeleOp's models and helpers in `js/teleop/field-models.js`
+  (`window.RTFieldModels`, DOM-free, unit-tested in a Node vm), the view in `js/teleop/view3d.js`.
 - **Motion (Home only):** GSAP 3.15 + SplitText vendored at `vendor/gsap/` (GreenSock Standard
   "No Charge" licence; hashes and the no-network check in `vendor/README.md`), driven by
   `js/home-motion.js`: entrance choreography, word-by-word headline, pointer parallax of the sky
@@ -119,7 +120,8 @@ query string and no body.
 - **Driver rating:** `js/level-table.js` (par time, difficulty weight and focus per level) and
   `js/driver-rating.js` (pure functions: run score, windowed difficulty-weighted rating, grade).
 - **Hosting:** any static host. `netlify.toml` has no build command and no functions.
-- **Testing:** Playwright (`tests/*.spec.js`, chromium) + Node's built-in test runner
+- **Testing:** Playwright (`tests/*.spec.js`: project `chromium`; `tests/*.gl.spec.js`: project `chromium-gl`
+  with software WebGL) + Node's built-in test runner
   (`tests/*.test.js`) for grader fixtures.
 
 ## Project structure
@@ -148,7 +150,7 @@ R-Tracker/
 │   │   ├── lessons.js          # Lesson content (Phases 1-5, Advanced, Capstone) + renderer
 │   │   ├── code-rules.js       # rules-4: per-phase gates / weighted criteria / forbidden rules (functions over the parse model)
 │   │   └── phase5-kit.js       # RT_PHASE5_KIT — the "Debug Under Pressure" program with 5 seeded, checkable bugs
-│   ├── teleop/                 # field, robot, drive, timer, input, touch (on-screen sticks), metrics, levels, coach, view3d, ui
+│   ├── teleop/                 # field, robot, drive, timer, input, touch (on-screen sticks), metrics, levels, coach, field-models (3D shapes), view3d, ui
 │   ├── pathplanner/            # canvas, waypoints, animation, codegen, ui
 │   ├── strategy.js
 │   └── utils/validators.js     # sanitizeHTML/sanitizeCode, isScore/isStars, validatePhasePatch
@@ -162,7 +164,8 @@ R-Tracker/
 ├── tests/
 │   ├── serve.js                # zero-dependency static server used by playwright.config.js
 │   ├── helpers/state.js        # seed/read state, quiz helpers
-│   ├── *.spec.js               # Playwright: smoke, network-audit, persistence, report, curriculum, teleop-rating, responsive
+│   ├── *.spec.js               # Playwright: smoke, network-audit, persistence, report, curriculum, teleop-rating, teleop-3d, responsive
+│   ├── *.gl.spec.js            # Playwright, project chromium-gl (SwiftShader WebGL): teleop-3d.gl
 │   ├── *.test.js               # node --test: grader / code-check / driver-rating fixtures
 │   └── fixtures/               # theory-samples.json, theory-paraphrases/-misconceptions/-heldout.json, driver-runs.json, code-samples/
 ├── playwright.config.js
@@ -224,7 +227,9 @@ R-Tracker/
   `--text-faint` (every placeholder uses `--text-faint`; all three greys must stay ≥ 4.5:1 on glass, and a test
   in `tests/responsive.spec.js` checks it), and `--text-on-sky` + `--on-sky-shadow` for anything placed directly on the sky; accent
   text `--gold-text` / `--burgundy-text` (darkened on light glass); status `--good` / `--warn` / `--bad` /
-  `--info` with `-soft` fills; `--medal-*`; `--chart-*`; `--code-bg` / `--code-text` (code surfaces are
+  `--info` with `-soft` fills; `--medal-*`; `--chart-*`; `--sim-*` (every colour of the TeleOp 3D view: lights,
+  walls, HIVE, FLOWERS, robot, alliance bumpers, level overlay; `--sim-ghost-pb` / `--sim-split-*` reserved
+  for the practice ghost and splits); `--code-bg` / `--code-text` (code surfaces are
   navy in both themes). Primitives: `.rt-glass*`, `.rt-sheet`, `.rt-button-primary|secondary|ghost`,
   `.rt-input`, `.rt-pill*`, `.rt-modal(-backdrop)`, `.rt-code`, `.rt-stat`, `.rt-card-icon`, `.rt-label`,
   `.is-good|warn|bad|info`. No glows, no gradient text, no emoji — icons are inline SVG from
@@ -283,6 +288,10 @@ R-Tracker/
 - Schema 5 (2026-09-26): path-planner coordinates are on Pedro's 141.5 × 141.5 in field (the field
   image is the six tiles wall to wall); migration 5 scales older waypoints and control points by
   141.5 / 144 so each stays on the same spot of the image.
+- `meta.teleopAlliance` (`'red'` | `'blue'`, default red): the TeleOp 3D view's bumper colour and
+  driver-station side, written with `RTStore.update(fn, { silent: true })` (not an unsaved change). A meta
+  UI flag, like `firstRunDismissed`: no schema bump; `fillDefaults` supplies it and `validateImport`
+  resets anything else to red with a warning.
 - Schema 6 (2026-11-29): graded `theoryAnswers[sid]` carry `checkedWith` (`rubric-N`), `check`
   (`{ v, need, hits[], missed[], negated[], flags[] }` of the latest attempt) and `bestCheck` (the
   same, from the attempt that set `bestScore`; a failed attempt never replaces it on a passed answer).
@@ -404,7 +413,8 @@ R-Tracker/
 ### TeleOp
 - 2D canvas: 144x144 inch FTC field (BIOBUZZ 2026–27). The HIVE frame and the four FLOWERS are
   solid in both modes (`COLLISION_ZONES` in `js/teleop/robot.js`); hitting one at speed counts as a
-  collision like a wall. 3D view: Three.js, replaces the 2D canvas in-place (same parent container).
+  collision like a wall. 3D view: Three.js, replaces the 2D canvas in-place (same parent container); see
+  the 3D bullet below.
   Input: Gamepad API + keyboard (WASD + arrows), listeners on `document`, and on touch screens two
   on-screen sticks (`js/teleop/touch.js`: left = drive/strafe, right = turn; shown by `html.rt-touch`,
   hidden while a gamepad is connected) that write `touchInp`, which `updateBot()` reads between the
@@ -436,6 +446,37 @@ R-Tracker/
   level's `timeLimit` is 2 × par, so gold (≤ 50% of the limit) means par pace. Re-run the tool and
   update both `js/level-table.js` and the `LEVELS` limits in `js/teleop/levels.js` whenever the
   physics change; a unit test checks the two files agree.
+- **3D view (`js/teleop/view3d.js` + `js/teleop/field-models.js`).** Read-only: it never writes `bot`,
+  `inp`, `cfg`, `lvl` or physics. Inches, +x east, +y up, +z south (`x = bot.x·12`, `z = −bot.y·12`,
+  `rotation.y = −hdg·π/180`). `field-models.js` is DOM-free: specs (`robotSpec`, `elementSpec(zone)`,
+  `perimeterSpec`, `levelOverlaySpec`), builders that take `THREE` and a palette (`buildRobot`,
+  `buildElement`, `buildPerimeter`, `buildLevelOverlay`), and pure helpers (`wheelSpeeds` — the inverse
+  of drive.js's mecanum kinematics, `wheelStep` — capped so wheels never strobe, `chasePose`,
+  `driverStationPose`, `parseCssColor`, `parseSTL`, `PerfLadder`). The HIVE and FLOWERS are opaque
+  shapes built only from the numbers in `COLLISION_ZONES` and what `assets/biobuzz.webp` shows; each
+  element's box equals its zone (a unit test, ±0.5 in), so no `InstancedMesh` in field elements. Robot:
+  18 × 18 × 14 in (x/z follow `cfg.robotSz`), aluminium channel, Control Hub, battery, rear uprights, an
+  alliance-colour front bumper, four 96 mm mecanum wheels whose 40 rollers are one `InstancedMesh`
+  (a unit test checks from the mesh that drive.js's forward / strafe / turn patterns move the robot
+  that way; top rollers form an X). Walls 12 in, clear polycarbonate between aluminium rails, corner
+  posts. Every colour is a `--sim-*` token read by `tokenColor()` and re-applied on `rt-themechange`
+  (materials via the palette, lights / fog / background via `bind()`); no hex in either file (a test
+  checks). Output is sRGB (`renderer.outputEncoding`, field texture `encoding`): material and light
+  colours are converted to linear, background and fog take the token as is (r128 clears without
+  encoding and fogs after the encode), so the background is exactly `--bg`. Cameras: orbit, chase,
+  driver station (both alliances behind the SOUTH wall — field-centric stays "up is up" — red west,
+  blue east, `DRIVER_STATIONS`); **C** cycles them and **V** switches 2D / 3D (never with Ctrl/Cmd/Alt
+  or in a form field); the camera buttons (`#cam-toggle`) show only in 3D. Detail: `PerfLadder` over
+  rAF-interval p90 windows (stalls > 100 ms ignored, settles after entering 3D / resizes / tier changes)
+  steps tier 0 (pixel ratio ≤ 2, PCF soft shadows 1024) → 1 (ratio 1) → 2 (basic shadows 512, shaders
+  recompiled, map disposed) → 3 (no shadows, plain wheels) → 4 (ratio 0.75); a step up that turns slow
+  again pins that tier out of reach, so it never oscillates. No WebGL (or a lost context): `init3D()`
+  fails cleanly, the page stays 2D, the 3D button gets `aria-disabled` and `#view3d-status`
+  (`role="status"`) says why. Levels draw their path, corridor, checkpoints (pending / target / done) and
+  pace ghost. The STL model is cached in `rt-stl-model` only once accepted; a cache that fails to
+  restore is removed. Test hooks: `__RT_NO_WEBGL`, `RT_3D_SIM_SLOW_MS`, `RT_3D_PIN_TIER`,
+  `RT_3D_CAMERA_OVERRIDE`; `RT3D.stats()` is a read-only summary. `switchMode()` and the touch sticks
+  re-lay out through `relayout()` (ui.js), so the 3D canvas follows them.
 - The driver coach is rule-based (`js/teleop/coach.js`), not an LLM. Reports persist to
   `driver.coachReports`.
 - **Driver rating measures outcomes, not style.** Every level attempt appends a run record to
@@ -462,6 +503,16 @@ R-Tracker/
 ## Testing
 - `npm test` runs Playwright; `playwright.config.js` starts `tests/serve.js` on `http://127.0.0.1:5501` (its own port, so VS Code Live Server on 5500 never interferes).
   `npm run serve` starts the same server for manual use. `npm run test:unit` runs fixture tests.
+- Two Playwright projects: `chromium` (every `*.spec.js` but `*.gl.spec.js`, headless, often without
+  WebGL; `teleop-3d.spec.js` forces the fallback with `__RT_NO_WEBGL` and also checks whatever the
+  browser does by itself) and `chromium-gl` (`*.gl.spec.js` only, launched
+  with `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`; each test skips
+  with a message if WebGL is still missing). `npm test` runs both. `npm run test:gl` runs `chromium-gl`
+  alone with `RT_GL_CAPTURE=1`, which also saves screenshots (every camera, both themes, 1280×720 and
+  390×844, plus a "before" set rendered from the previous `view3d.js` via `git show`, `RT_BEFORE_REF`)
+  and `frame-times.txt` (rAF p50/p90 per tier at 1× and 4× CDP CPU throttling; SwiftShader timings are
+  only comparable with each other) under `test-results/v2.1-3d/`. Playwright's own artefacts go to
+  `test-results/playwright/`, which it clears on every run.
 - Grading regression sets, all under `tests/`: `java-structure.test.js` (parser incl. fuzz and a
   50 KB timing budget), `code-check.test.js` (every phase's good/bad/stuffed/deadcode/partial/renamed
   fixture in `fixtures/code-samples/` plus `labels.json` agreement ≥ 90%, lesson-snippet paste flagged,
