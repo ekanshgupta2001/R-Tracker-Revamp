@@ -6,7 +6,7 @@
 // Ends with a summary: correct samples passing, partial (and incorrect) samples failing,
 // concept-level agreement with expect, and every correct sample that carries a flag.
 //
-//   node tools/grader-diagnose.mjs                                  # both fixture files
+//   node tools/grader-diagnose.mjs                                  # all four theory fixtures
 //   node tools/grader-diagnose.mjs tests/fixtures/theory-paraphrases.json
 //   node tools/grader-diagnose.mjs --section theory-bezier --id bez-c3 --only-bad --evidence
 //
@@ -43,7 +43,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '-h' || a === '--help') { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 19).join('\n').replace(/^\/\/ ?/gm, '')); process.exit(0); }
   else files.push(a);
 }
-if (!files.length) files.push('tests/fixtures/theory-samples.json', 'tests/fixtures/theory-paraphrases.json');
+if (!files.length) files.push('tests/fixtures/theory-samples.json', 'tests/fixtures/theory-paraphrases.json', 'tests/fixtures/theory-misconceptions.json', 'tests/fixtures/theory-heldout.json');
 
 function phaseOf(sectionId) {
   for (const pid of Object.keys(win.PHASE_LESSONS)) if (win.PHASE_LESSONS[pid].some(s => s.id === sectionId)) return pid;

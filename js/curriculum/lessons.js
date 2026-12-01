@@ -487,7 +487,8 @@ public class CleanTeleOp extends OpMode {
                 { window: 4, groups: [['not just', 'not only', "isn't just", 'more than just', 'than just'], ['color', 'colour', 'piece', 'object', 'ball', 'element']] }] }
           ],
           disqualifiers: [
-            { negatable: true, phrases: ['sensor is broken', 'broken sensor', 'sensor is faulty', 'battery was low', 'battery is low', 'low battery'], feedback: 'The reading changed because of the environment (lighting, distance, angle), not because the sensor or battery failed.' }
+            { negatable: true, phrases: ['sensor is broken', 'broken sensor', 'sensor is faulty', 'battery was low', 'battery is low', 'low battery'], feedback: 'The reading changed because of the environment (lighting, distance, angle), not because the sensor or battery failed.' },
+            { negatable: true, phrases: ['works in every room', 'works everywhere', 'always gives the same', 'always reads the same', 'never need to change', 'same numbers for the same', 'same reading everywhere'], feedback: 'One fixed threshold does not work everywhere: the same object gives a different number under different lighting, distance and angle.' }
           ]
         }
       }
@@ -504,7 +505,7 @@ public class CleanTeleOp extends OpMode {
         rubric: {
           minConcepts: 2,
           concepts: [
-            { id: 'rgb-absolute', title: 'RGB is raw brightness', negatable: true, label: 'RGB measures absolute light intensity', hint: 'RGB numbers are raw brightness — more light raises every channel.',
+            { id: 'rgb-absolute', title: 'RGB is raw brightness', label: 'RGB measures absolute light intensity', hint: 'RGB numbers are raw brightness — more light raises every channel.',
               phrases: ['absolute', 'brightness', 'intensity', 'raw light', 'how much light', 'how bright', 'how strong', 'raw amount', 'amount of light', 'count of light', 'all three channels', 'all channels', 'every channel', 'scale up', 'scale down', 'go up together', 'drop together', 'rise together'],
               cooccur: [{ window: 3, groups: [['all', 'every', 'each', 'all three', 'all of them'], ['go up', 'go down', 'drop', 'rise', 'fall', 'shrink', 'smaller', 'bigger', 'follow along', 'scale']] }] },
             { id: 'hue-ratio', title: 'Hue compares the channels', negatable: true, label: 'Hue is a ratio between the channels', hint: 'Hue comes from how the red, green and blue channels compare to each other, not their size.',
@@ -516,6 +517,7 @@ public class CleanTeleOp extends OpMode {
                 { window: 4, groups: [['hue', 'ratio', 'balance', 'split'], ["doesn't", 'does not', "won't", 'barely', 'hardly'], ['change', 'move', 'shift']] }] }
           ],
           disqualifiers: [
+            { negatable: true, phrases: ['rgb is more stable', 'rgb is the more stable', 'rgb values are more stable', 'rgb is better', 'use raw rgb', 'hue is the absolute', 'hue is absolute', 'hue is the brightness', 'hue measures brightness', 'hue measures the brightness'], feedback: 'It is the other way round: RGB values are raw brightness and shift with the light, while Hue is the ratio between the channels, so Hue is the stable one.' },
             { negatable: true, phrases: ['hue photodiode', 'measures hue directly', 'dedicated hue', 'not affected by light at all', 'hue sensor'], feedback: 'Hue is computed from the same RGB channels, not measured by a separate part; it is more stable because it is a ratio, not because it ignores light.' }
           ]
         }
@@ -565,7 +567,7 @@ public class CleanTeleOp extends OpMode {
             { id: 'closed-loop', title: 'Closed-loop measures and corrects', label: 'closed-loop measures, compares and corrects repeatedly', hint: 'Closed-loop reads a sensor, compares to the target and adjusts the motors, over and over.',
               phrases: ['measure', 'measures', 'measuring', 'sensor', 'sensors', 'compare', 'compares', 'correct', 'corrects', 'correcting', 'adjust', 'adjusts', 'adjusting', 'feedback'],
               cooccur: [{ window: 8, groups: [['how far', 'error', 'gap', 'difference', 'distance'], ['target', 'goal', 'setpoint', 'want', 'should be']] }] },
-            { id: 'variation', title: 'A real source of variation', negatable: true, label: 'closed-loop copes with real variation (battery, friction, slip)', hint: 'The same command gives different results when battery voltage, friction or wheel slip change.',
+            { id: 'variation', title: 'A real source of variation', label: 'closed-loop copes with real variation (battery, friction, slip)', hint: 'The same command gives different results when battery voltage, friction or wheel slip change.',
               phrases: ['battery', 'voltage', 'friction', 'slip', 'slipping', 'wheel slip', 'weight', 'variation', 'varies', 'vary', 'noise', 'noisy', 'not deterministic', 'unpredictable'] },
             { id: 'loop-flow', title: 'What flows around the loop', label: 'the loop is information flowing sensor \u2192 controller \u2192 motor \u2192 world \u2192 sensor', hint: 'The motors move the robot, the sensor measures the result, and that measurement feeds back into the controller.',
               phrases: ['sensor to', 'sensors to', 'feeds back', 'fed back', 'flows back', 'back to the controller', 'back into', 'output feeds', 'robot moves', 'measure the result', 'measures the result', 'reads again', 'read again', 'measure again', 'flow of information', 'information flows'],
@@ -574,7 +576,7 @@ public class CleanTeleOp extends OpMode {
           ],
           disqualifiers: [
             { negatable: true, phrases: ['while loop', 'infinite loop', 'for loop', 'stuck in a loop', 'code loop'], feedback: 'The "loop" is the physical flow of information (sensor \u2192 controller \u2192 motor \u2192 robot \u2192 sensor), not a loop statement in code.' },
-            { negatable: true, phrases: ['open-loop is better', 'open loop is better', 'open-loop is more reliable', 'open loop is more reliable'], feedback: 'Open-loop is simpler, but it cannot correct itself, so closed-loop is the more reliable approach.' }
+            { negatable: true, phrases: ['open-loop is better', 'open loop is better', 'open-loop is more reliable', 'open loop is more reliable', 'open-loop is the more reliable', 'open loop is the more reliable', 'open-loop is the better', 'open loop is the better', 'open-loop is more accurate', 'open loop is more accurate', 'closed-loop has no feedback', 'closed loop has no feedback'], feedback: 'Open-loop is simpler, but it cannot correct itself, so closed-loop is the more reliable approach.' }
           ]
         }
       }
@@ -877,7 +879,8 @@ public void loop() {
               phrases: ['along the wrong heading', 'direction of the estimated heading', 'wrong direction', 'uses the heading', 'trig', 'cos', 'sin', 'x and y', 'x/y', 'curves away', 'sideways', 'position drift', 'position drifts', 'drift sideways', 'each step', 'every step', 'each little step', 'position update', 'position estimate', 'wrong angle'] }
           ],
           disqualifiers: [
-            { negatable: true, phrases: ["doesn't affect heading", 'does not affect heading', 'heading stays correct', 'heading stays the same', 'only makes the robot think it drove farther', 'only affects distance'], feedback: 'Track width is the divisor in the heading calculation, so a wrong value changes the heading estimate directly.' }
+            { negatable: true, phrases: ["doesn't affect heading", 'does not affect heading', 'heading stays correct', 'heading stays the same', 'only makes the robot think it drove farther', 'only affects distance'], feedback: 'Track width is the divisor in the heading calculation, so a wrong value changes the heading estimate directly.' },
+            { negatable: true, phrases: ['multiplied by the track width', 'multiply by the track width', 'multiplying by the track width', 'times the track width'], feedback: 'The heading change is the right-minus-left difference divided by the track width, not multiplied by it.' }
           ]
         }
       }
@@ -932,6 +935,7 @@ public void loop() {
               cooccur: [{ window: 2, groups: [['fly', 'swing', 'shoot', 'goes', 'went', 'blow', 'zoom'], ['past', 'beyond', 'by']] }] }
           ],
           disqualifiers: [
+            { negatable: true, phrases: ['lower kp', 'lower the kp', 'reduce kp', 'decrease kp', 'spring looser'], feedback: 'Lowering kP makes the pull weaker, and near the target P is already too weak to lift the arm the rest of the way.' },
             { negatable: true, phrases: ['damping will push', 'damper will push', 'add more kd', 'increase kd', 'raise kd', 'more kd'], feedback: 'The derivative term (the damper) only resists motion — it cannot push the arm the rest of the way.' }
           ]
         }
@@ -1242,7 +1246,7 @@ public class Constants {
               phrases: ['swap', 'swapping', 'config screen', 'configuration screen', 'test the motor', 'run it from', 'run the motor', 'check the name', 'compare the name', 'compare', 'read the', 'press start', 'indicator', 'icon', 'telemetry', 'check the', 'look at', 'watch', 'plug into', 'try a different', 'test screen', 'without touching the code', 'without changing code'] }
           ],
           disqualifiers: [
-            { negatable: true, phrases: ['change the code to', 'change the code so', 'edit the code to', 'edit the code so', 'modify the code to', 'add a print', 'change the button to', 'rewrite the code', 'add a print statement'], feedback: 'The tests must work without changing code \u2014 use the configuration screen, telemetry, port swaps and the gamepad indicator instead.' }
+            { negatable: true, phrases: ['change the code to', 'change the code so', 'change the code until', 'change the code and', 'edit the code to', 'edit the code so', 'edit the code and', 'editing the code', 'modify the code to', 'add a print', 'change the button to', 'rewrite the code', 'rewrite the whole', 'redeploy', 'add a print statement'], feedback: 'The tests must work without changing code \u2014 use the configuration screen, telemetry, port swaps and the gamepad indicator instead.' }
           ]
         }
       }
@@ -1299,7 +1303,7 @@ public class Constants {
               phrases: ['telemetry', 'log', 'logging', 'print', 'watch', 'trace', 'look for', 'search', 'investigate', 'check whether', 'check if', 'check for', 'see what', 'find out'] }
           ],
           disqualifiers: [
-            { negatable: true, phrases: ['is a root cause fix', 'use 500', 'not enough time', 'needs time to respond', 'longer sleep', 'more sleep', '500 ms', '500ms'], feedback: 'A longer sleep is still a symptom fix — the motor does not need "time to respond"; something else is dropping the command.' }
+            { negatable: true, phrases: ['is a root cause fix', 'is a real fix', 'problem is solved', 'just needs time', 'needs more time', 'use 500', 'not enough time', 'needs time to respond', 'longer sleep', 'more sleep', '500 ms', '500ms'], feedback: 'A longer sleep is still a symptom fix — the motor does not need "time to respond"; something else is dropping the command.' }
           ]
         }
       }

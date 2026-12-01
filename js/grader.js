@@ -19,8 +19,9 @@
 //                    from every group of one of its cooccur rules sits in one sentence within
 //                    `window` tokens. negatable: true concepts drop evidence that a negator
 //                    scopes over (see "Negation" below) and report 'negated:<id>'.
-//   6. score         need = minConcepts; pass at hits ≥ need. A pass scores 70..100, a fail
-//                    0..60 (60 × hits / need), then the caps above.
+//   6. score         need = minConcepts; pass at hits ≥ need and no concept negated (an answer
+//                    that states the opposite of a key idea fails like a misconception, ≤ 40).
+//                    A pass scores 70..100, a fail 0..60 (60 × hits / need), then the caps.
 //   Flags: 'too-short' | 'copied' | 'copy-note' | 'keyword-dump' | 'negated:<id>'.
 //   Steps 2 and 3 run before concept scoring, so co-occurrence can never rescue a copied or
 //   dumped answer.
@@ -39,14 +40,18 @@
 //
 // Negation (negatable concepts): sentences break at . ! ? and new lines; clauses also at
 //   , ; : ( ) a standalone dash, and before but/so/because/since/although/though/however/
-//   whereas/while/therefore/unless (not right after a negator: "not so stiff"). A negator negates evidence when it is in the same
-//   clause, at most 4 tokens before it, with only function words or intensifiers between;
-//   or a postposed form ("has nothing to do with", "doesn't matter", "is irrelevant",
-//   "makes no difference", "has no effect", "isn't the cause", "won't help", …) starts at
-//   most 3 tokens after it in the same clause. "not only", "not just", "no matter" and
-//   "no doubt" never negate. A phrase that itself contains a negator stays live; a negator
-//   inside another piece of evidence is ignored; a co-occurrence match is negated when any
-//   of its terms is.
+//   whereas/while/therefore/unless (not right after a negator: "not so stiff"). A negator
+//   negates evidence when it is in the same clause, at most 4 tokens before it, with only
+//   function words, intensifiers or light verbs between ("will not go past the target",
+//   "does not depend on lighting"), or up to 8 tokens before it across a list of key ideas
+//   joined by and/or/nor ("neither does the distance or the angle"); or when a denial follows
+//   it in the same clause: a fixed form ("has nothing to do with", "is irrelevant", "makes no
+//   difference", "isn't the cause") or a negator plus a denial verb ("doesn't matter", "never
+//   change the result", "is not helpful", "won't help"), within 3 tokens or across such a
+//   list. "not only", "not just", "no matter" and "no doubt" never negate, and a negation in
+//   an if/unless/whether clause is only supposed. A phrase that itself contains a negator
+//   stays live; a negator inside another piece of evidence is ignored; a co-occurrence match
+//   is negated when any of its terms is.
 //
 // Rubric shape (on check):
 //   rubric: {
@@ -185,7 +190,8 @@
     'doesnt', 'isnt', 'cant', 'wont', 'dont', 'didnt', 'arent', 'wasnt', 'werent',
     'hasnt', 'havent', 'shouldnt', 'wouldnt', 'couldnt'
   ];
-  // "not only …", "no matter …": the negator does not deny what follows.
+  // "not only …", "no matter …": the negator does not deny what follows (nor does any negator
+  // followed by "only" or "just": "doesn't just slow it down").
   var NOT_NEGATING = { not: { only: true, just: true }, no: { matter: true, doubt: true } };
   // A negated misconception is also not stated when it is only supposed ("if it's a logic bug").
   var HYPOTHETICAL = ['if', 'unless', 'whether'];
@@ -202,9 +208,19 @@
     "won't help", 'will not help', "wouldn't help", 'would not help', "doesn't help", 'does not help',
     "won't fix", 'will not fix', "wouldn't fix", 'would not fix', "doesn't fix", 'does not fix'
   ];
+  // After a negator, a denial verb denies the evidence before it ("battery and friction never
+  // change the result", "telemetry is not helpful", "integral should not be touched").
+  var DENIALS = ['matter', 'affect', 'help', 'helpful', 'useful', 'important', 'fix', 'cause', 'apply',
+    'change the result', 'change anything', 'change where', 'change how far', 'make a difference', 'make any difference',
+    'used', 'added', 'needed', 'touched'];
   // Words that may sit between a negator and what it negates ("not really the battery").
-  var INTENSIFIERS = ['really', 'actually', 'even', 'quite', 'necessarily', 'exactly', 'always', 'ever',
+  var INTENSIFIERS = ['really', 'actually', 'even', 'quite', 'necessarily', 'exactly', 'always', 'ever', 'almost',
     'totally', 'completely', 'entirely', 'truly', 'simply', 'much', 'too', 'at', 'all', 'any', 'anything', 'something'];
+  // Light verbs keep the scope too ("will not go past the target", "does not depend on lighting").
+  var LIGHT_VERBS = ['go', 'goes', 'going', 'went', 'gone', 'get', 'gets', 'getting', 'got', 'be', 'being', 'been',
+    'do', 'does', 'did', 'have', 'has', 'had', 'make', 'makes', 'made', 'depend', 'depends', 'depending', 'on', 'just'];
+  // A negation carries across a list of key ideas joined by these ("neither the distance or the angle").
+  var COORDINATORS = ['and', 'or', 'nor'];
   var CLAUSE_WORDS = ['but', 'so', 'because', 'since', 'although', 'though', 'however', 'whereas', 'while', 'therefore', 'unless'];
 
   // English function words. A real explanation is roughly 30–50% function words; a list of
@@ -230,6 +246,8 @@
   var NEG_SET = setOf(NEGATORS);
   var HYPO_SET = setOf(HYPOTHETICAL);
   var INTENS_SET = setOf(INTENSIFIERS);
+  var LIGHT_SET = setOf(LIGHT_VERBS);
+  var COORD_SET = setOf(COORDINATORS);
   var CLAUSE_SET = setOf(CLAUSE_WORDS);
 
   function stripHtml(html) {
@@ -380,10 +398,18 @@
   }
 
   // ── Negation ──────────────────────────────────────────────────────────────
+  // Where the fixed postposed denials and the denial verbs start in this answer.
   function postposedSpans(A) {
-    var out = [];
-    POSTPOSED.forEach(function (p) { findPhrase(p, A).forEach(function (sp) { out.push(sp); }); });
-    return out;
+    var fixed = {}, denial = {};
+    POSTPOSED.forEach(function (p) { findPhrase(p, A).forEach(function (sp) { if (!fixed[sp[0]]) fixed[sp[0]] = sp; }); });
+    DENIALS.forEach(function (p) { findPhrase(p, A).forEach(function (sp) { if (!denial[sp[0]]) denial[sp[0]] = sp; }); });
+    return { fixed: fixed, denial: denial };
+  }
+  function canSkip(t) { return !!(STOP_SET[t] || INTENS_SET[t] || LIGHT_SET[t]); }
+  // A denial that is only supposed ("if the cable isn't the problem, …") is not stated.
+  function hypotheticalBefore(A, k) {
+    for (var j = k - 1; j >= 0 && A.clause[j] === A.clause[k]; j--) if (HYPO_SET[A.tokens[j]]) return true;
+    return false;
   }
 
   // Is token pos inside another piece of evidence? Spans that overlap `own` are part of the
@@ -401,34 +427,59 @@
     var t = A.tokens[k];
     if (!NEG_SET[t]) return false;
     var nxt = A.tokens[k + 1];
+    if (nxt === 'only' || nxt === 'just') return false;        // "doesn't just slow it down, it also …"
     return !(NOT_NEGATING[t] && nxt && NOT_NEGATING[t][nxt]);
   }
 
-  // Concept evidence: negator ≤ 4 tokens before, same clause, only function words or
-  // intensifiers between; or a postposed denial ≤ 3 tokens after, same clause.
-  // Returns { by, at } or null.
+  // Concept evidence is negated by a negator before it in the same clause: at most 4 tokens
+  // back with only function words, intensifiers or light verbs between, or up to 8 back across
+  // a list of key ideas joined by and/or/nor ("neither does the distance or the angle"); or by a
+  // denial after it (postposedNegation). A negator inside another piece of evidence is
+  // ignored, and a negation inside an if/unless/whether clause is only supposed.
+  // Returns { by, at, kind } or null.
   function negationOf(span, A, evidence, post) {
-    var s = span[0], cl = A.clause[s];
-    for (var k = s - 1; k >= 0 && s - k <= 4; k--) {
+    var s = span[0], cl = A.clause[s], sawCoord = false;
+    for (var k = s - 1; k >= 0 && s - k <= 8; k--) {
       if (A.clause[k] !== cl) break;
-      if (isNegatorAt(A, k)) {
-        if (inside(k, evidence, span)) continue;
+      if (isNegatorAt(A, k) && !inside(k, evidence, span)) {
+        if (s - k > 4 && !sawCoord) break;
+        if (hypotheticalBefore(A, k)) return null;
         return { by: A.tokens[k], at: k, kind: 'before' };
       }
       var t = A.tokens[k];
-      if (!STOP_SET[t] && !INTENS_SET[t]) break;
+      if (COORD_SET[t]) { sawCoord = true; continue; }
+      if (canSkip(t)) continue;
+      if (sawCoord && inside(k, evidence, span)) continue;
+      break;
     }
     return postposedNegation(span, A, evidence, post);
   }
 
+  // A denial after the evidence, in the same clause: a fixed form ("has nothing to do with", "is
+  // irrelevant", "makes no difference") or a negator followed by a denial verb ("doesn't
+  // matter", "never change the result", "is not helpful"), starting within 3 tokens of it, or
+  // further away across a list of key ideas ("battery and friction never change the result").
   function postposedNegation(span, A, evidence, post) {
-    var e = span[1], cl = A.clause[span[1] - 1];
-    for (var i = 0; i < post.length; i++) {
-      var p = post[i];
-      if (p[0] < e || p[0] - e > 3) continue;
-      if (A.clause[p[0]] !== cl) continue;
-      if (inside(p[0], evidence, span)) continue;
-      return { by: A.tokens.slice(p[0], p[1]).join(' '), at: p[0], kind: 'after' };
+    var e = span[1], cl = A.clause[e - 1], n = A.tokens.length, sawCoord = false;
+    for (var k = e; k < n && k - e <= 6; k++) {
+      if (A.clause[k] !== cl) break;
+      if (!inside(k, evidence, span)) {
+        var fx = post.fixed[k];
+        if (fx) return hypotheticalBefore(A, k) ? null : { by: A.tokens.slice(fx[0], fx[1]).join(' '), at: k, kind: 'after' };
+        if (isNegatorAt(A, k)) {
+          for (var j = k + 1; j < n && j - k <= 3 && A.clause[j] === cl; j++) {
+            var dn = post.denial[j];
+            if (dn) return hypotheticalBefore(A, k) ? null : { by: A.tokens.slice(k, dn[1]).join(' '), at: k, kind: 'after' };
+            if (!canSkip(A.tokens[j])) break;
+          }
+        }
+      }
+      var t = A.tokens[k];
+      if (COORD_SET[t]) { sawCoord = true; continue; }
+      if (canSkip(t)) continue;
+      if (sawCoord && inside(k, evidence, span)) continue;
+      if (k - e < 3) continue;                     // up to three words of any kind ("the battery level is irrelevant")
+      break;
     }
     return null;
   }
@@ -719,14 +770,16 @@
       checklist.push({ id: c.id, hit: !!via, negated: negated, via: via });
     });
 
-    // 6. Score and pass mark
+    // 6. Score and pass mark. An answer that states the opposite of a key idea cannot pass,
+    // however many other ideas it names: it is capped like a misconception.
     var disqualified = misconceptions.length > 0;
+    var contradicts = checklist.filter(function (c) { return c.negated; });
     var h = hits.length;
-    var passed = !disqualified && !copied && !dump && h >= need;
+    var passed = !disqualified && !contradicts.length && !copied && !dump && h >= need;
     var score = passed
       ? (total === need ? 100 : Math.round(70 + 30 * (h - need) / (total - need)))
       : Math.round(60 * h / need);
-    if (disqualified) score = Math.min(score, 40);
+    if (disqualified || contradicts.length) score = Math.min(score, 40);
     if (copied || dump) score = Math.min(score, 30);
 
     var feedback;
@@ -736,6 +789,11 @@
       feedback = 'This looks like a list of keywords — write full sentences.';
     } else if (disqualified) {
       feedback = 'Not quite. ' + misconceptions[0];
+    } else if (contradicts.length) {
+      feedback = 'Not quite. You wrote the opposite of ' + contradicts.map(function (x) {
+        var c = concepts.filter(function (k) { return k.id === x.id; })[0];
+        return '‘' + labelOf(c) + '’';
+      }).join(' and ') + ' — re-read the lesson and check that part of your answer.';
     } else if (passed) {
       feedback = 'Good — you explained ' + h + ' of the ' + total + ' key ideas: ' + hits.map(labelOf).join(', ') + '.';
       if (missed.length) feedback += ' You could also mention: ' + missed.map(labelOf).join(', ') + '.';

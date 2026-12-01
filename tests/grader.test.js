@@ -8,6 +8,11 @@
 // partial fails, ≥ 90% concept-level agreement with expect, no correct paraphrase flagged —
 // plus the matcher primitives: analyze/stem/findPhrase, co-occurrence, clause-aware negation,
 // minConcepts pass marks and the result shape (need, total, checklist, reasons).
+// An answer that states the opposite of a key idea (a negated concept) cannot pass. Two more
+// sets: tests/fixtures/theory-misconceptions.json (36 answers a mentor would mark wrong, written
+// blind to the grader and seeded with five reviewer probes; blind result before any fix: 28/36
+// failing) must fail completely, and tests/fixtures/theory-heldout.json (72 answers written
+// blind, then used to remove three loose rules) keeps honest floors.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,6 +32,8 @@ function loadClassic(files) {
 const win = loadClassic(['js/curriculum/lessons.js', 'js/grader.js']);
 const fixtures = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/theory-samples.json'), 'utf8')).samples;
 const paraphrases = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/theory-paraphrases.json'), 'utf8')).samples;
+const misconceptions = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/theory-misconceptions.json'), 'utf8')).samples;
+const heldout = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/theory-heldout.json'), 'utf8')).samples;
 
 function phaseOf(sectionId) {
   for (const pid of Object.keys(win.PHASE_LESSONS)) {
@@ -159,7 +166,7 @@ test('grader primitives: normalization and fuzzy matching', () => {
 
 test('analyze(): tokens are exactly tokens() for every fixture answer; sentence and clause ids', () => {
   const G = win.RTGrader;
-  for (const s of fixtures.concat(paraphrases)) {
+  for (const s of fixtures.concat(paraphrases, misconceptions, heldout)) {
     const A = G.analyze(s.answer);
     assert.deepEqual([...A.tokens], [...G.tokens(s.answer)], (s.id || s.sectionId) + ': analyze tokens differ');
     assert.equal(A.stems.length, A.tokens.length);
@@ -310,6 +317,102 @@ test('clause-aware negation: scope, intensifiers, postposed denials, exceptions'
   // A co-occurrence match is negated when any of its terms is
   assert.equal(state('The spring pulls really hard.', 'pull'), 'hit');
   assert.equal(state('It does not pull hard.', 'pull'), 'negated');
+});
+
+test('negation scope: coordinated lists, light verbs, denial verbs; controls that must not negate', () => {
+  const G = win.RTGrader;
+  const rubric = {
+    minConcepts: 1,
+    concepts: [
+      { id: 'lighting', title: 'Lighting', label: 'l', negatable: true, hint: 'h', phrases: ['lighting'] },
+      { id: 'distance', title: 'Distance', label: 'd', negatable: true, hint: 'h', phrases: ['distance', 'angle'] },
+      { id: 'overshoot', title: 'Overshoot', label: 'o', negatable: true, hint: 'h', phrases: ['past the target', 'overshoot', "can't stop"] },
+      { id: 'battery', title: 'Battery', label: 'b', negatable: true, hint: 'h', phrases: ['battery'] },
+      { id: 'friction', title: 'Friction', label: 'f', negatable: true, hint: 'h', phrases: ['friction'] },
+      { id: 'telemetry', title: 'Telemetry', label: 't', negatable: true, hint: 'h', phrases: ['telemetry'] },
+      { id: 'slow', title: 'Slow', label: 's', negatable: true, hint: 'h', phrases: ['slow'] },
+      { id: 'cable', title: 'Cable', label: 'c', negatable: true, hint: 'h', phrases: ['cable'] }
+    ]
+  };
+  const state = (text, id) => {
+    const c = G.gradeWithRubric(text + PAD, rubric).checklist.find(x => x.id === id);
+    return c.hit ? 'hit' : c.negated ? 'negated' : 'missed';
+  };
+  // Negation carries across a list of key ideas and through light verbs
+  assert.equal(state('The lighting does not matter, and neither does the distance or the angle.', 'distance'), 'negated');
+  assert.equal(state('It will not go past the target or shake.', 'overshoot'), 'negated');
+  assert.equal(state('The reading does not depend on lighting or distance.', 'lighting'), 'negated');
+  assert.equal(state('The reading does not depend on lighting or distance.', 'distance'), 'negated');
+  assert.equal(state('Neither the distance nor the angle changes it.', 'distance'), 'negated');
+  // Denial verbs after the evidence, also across a list
+  assert.equal(state('Battery and friction never change the result on a flat field.', 'battery'), 'negated');
+  assert.equal(state('Battery and friction never change the result on a flat field.', 'friction'), 'negated');
+  assert.equal(state('Telemetry is not helpful here.', 'telemetry'), 'negated');
+  assert.equal(state("The battery doesn't really matter.", 'battery'), 'negated');
+  // Controls: these state the idea and must stay hits
+  assert.equal(state('Not only the lighting but also the distance changes it.', 'lighting'), 'hit');
+  assert.equal(state('Not only the lighting but also the distance changes it.', 'distance'), 'hit');
+  assert.equal(state("It can't stop instantly, so it overshoots.", 'overshoot'), 'hit');
+  assert.equal(state("The sleep doesn't just make it slow, it hides the cause.", 'slow'), 'hit');
+  assert.equal(state("If the cable isn't the problem, check the name.", 'cable'), 'hit');            // only supposed
+  assert.equal(state("If it is not the battery, then it is friction.", 'battery'), 'hit');
+  assert.equal(state("It doesn't check where it is and the battery drains.", 'battery'), 'hit');   // "and" joins clauses, not key ideas
+  assert.equal(state('It does not drain the battery.', 'battery'), 'hit');
+});
+
+test('an answer that states the opposite of a key idea cannot pass, however many others it names', () => {
+  const G = win.RTGrader;
+  const rubric = { minConcepts: 2, concepts: [
+    { id: 'a', title: 'Battery drains', label: 'battery drains', negatable: true, hint: 'h', phrases: ['battery'] },
+    { id: 'b', title: 'Friction varies', label: 'friction', hint: 'h', phrases: ['friction'] },
+    { id: 'c', title: 'Nothing measures it', label: 'no feedback', hint: 'h', phrases: ['no feedback'] }
+  ] };
+  const r = G.gradeWithRubric('The battery has nothing to do with it. Friction changes the distance and there is no feedback to fix it.' + PAD, rubric);
+  assert.deepEqual([...r.hits], ['b', 'c']);
+  assert.ok(r.flags.includes('negated:a'));
+  assert.equal(r.passed, false);
+  assert.ok(r.score <= 40);
+  assert.match(r.feedback, /^Not quite\. You wrote the opposite of ‘battery drains’/);
+  assert.match(r.reasons.find(x => x.flag === 'negated:a').text, /opposite of “Battery drains”/);
+  // The reviewer's probe: every sentence is the opposite of the lesson
+  const x6 = misconceptions.find(s => s.id === 'x6');
+  const g6 = gradeSample(x6);
+  assert.equal(g6.passed, false);
+  assert.ok(g6.flags.includes('negated:lighting') && g6.flags.includes('negated:distance-angle'), JSON.stringify(g6.flags));
+});
+
+test('misconception set: every answer a mentor would mark wrong fails', () => {
+  assert.equal(misconceptions.length, 36);
+  const per = {};
+  for (const s of misconceptions) per[s.sectionId] = (per[s.sectionId] || 0) + 1;
+  assert.deepEqual(Object.values(per), Array(12).fill(3));
+  for (const id of ['x2', 'x3', 'x4', 'x5', 'x6']) assert.ok(misconceptions.some(s => s.id === id), id);
+  const passed = [];
+  for (const s of misconceptions) {
+    assert.equal(s.label, 'incorrect');
+    assert.ok(win.RTGrader.tokens(s.answer).length >= (sectionOf(s.sectionId).check.minWords || 30) + 10, s.id + ' too short to test the concepts');
+    const r = gradeSample(s);
+    assert.equal(r.status, 'graded');
+    if (r.passed) passed.push(`${s.id} hits=${r.hits.join(',')}`);
+  }
+  assert.deepEqual(passed, []);
+});
+
+test('held-out set (written blind, since used to remove three loose rules): honest floors', () => {
+  assert.equal(heldout.length, 72);
+  let correct = 0, pass = 0, partial = 0, fail = 0;
+  const flagged = [];
+  for (const s of heldout) {
+    const r = gradeSample(s);
+    if (s.label === 'correct') { correct++; if (r.passed) pass++; if (r.flags.length) flagged.push(s.id + ' ' + r.flags.join(',')); }
+    else { partial++; if (!r.passed) fail++; }
+  }
+  console.log(`held-out: correct passing ${pass}/${correct}, partials failing ${fail}/${partial}`);
+  assert.equal(correct, 48);
+  assert.equal(partial, 24);
+  assert.ok(pass / correct >= 0.9);
+  assert.ok(fail / partial >= 0.85);
+  assert.deepEqual(flagged, []);
 });
 
 test('disqualifiers: negatable groups do not fire when denied or only supposed', () => {
