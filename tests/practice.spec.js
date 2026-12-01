@@ -101,3 +101,38 @@ test('splits mid-level: the HUD chip and the attempt panel show it; the toggle h
   expect(await page.evaluate(() => !!pbGhostPose())).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('medal targets: the ready card lists all three with the accuracy each needs; the HUD lights the best one still reachable', async ({ page }) => {
+  const errors = [];
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openTeleop(page, errors);
+  await page.click('#tab-levels');
+  await page.locator('#lvl-list .lvl-card').first().click();          // level 1: 4 s limit
+  const rm = page.locator('#ready-medals .rm');
+  await expect(rm).toHaveCount(3);
+  await expect(rm.nth(0)).toHaveText(/Gold\s*≤ 2\.0 s\s*95% on the line/);
+  await expect(rm.nth(1)).toHaveText(/Silver\s*≤ 2\.6 s\s*85% on the line/);
+  await expect(rm.nth(2)).toHaveText(/Bronze\s*finish in 4 s\s*any line/);
+  await expect(page.locator('#ready-medals')).toHaveAttribute('role', 'list');
+  await page.click('#ready-begin');
+  await page.waitForFunction(() => lvl.phase === 'attempt', null, { timeout: 10000 });
+  const hm = page.locator('#hud-medals .hm');
+  await expect(page.locator('#hud-medals')).toBeVisible();
+  await expect(hm.nth(0)).toHaveClass(/\bon\b/);
+  await expect(hm.nth(0)).toContainText('Gold');
+  await expect(hm.nth(0)).toContainText('95%');
+  // readable at 360 px: the medal chip and the split chip stay on the field and apart
+  await page.evaluate(() => { const c = document.getElementById('hud-split'); c.textContent = 'CP 1 −0.3 s'; c.className = 'hud-chip split-chip split-ahead'; c.hidden = false; });
+  const field = await page.locator('#c').boundingBox(), m = await page.locator('#hud-medals').boundingBox(), sp = await page.locator('#hud-split').boundingBox();
+  expect(m.x).toBeGreaterThanOrEqual(field.x);
+  expect(sp.x + sp.width).toBeLessThanOrEqual(field.x + field.width);
+  expect(m.x + m.width, 'medal chip and split chip do not overlap').toBeLessThanOrEqual(sp.x);
+  expect(await page.locator('#hud-medals').evaluate(el => getComputedStyle(el).fontSize)).toBe('12px');
+  await page.waitForFunction(() => lvl.elapsed > 2.05);
+  await expect(hm.nth(1)).toHaveClass(/\bon\b/);
+  await expect(hm.nth(0)).toHaveClass(/\bgone\b/);
+  await page.waitForFunction(() => lvl.elapsed > 2.65);
+  await expect(hm.nth(2)).toHaveClass(/\bon\b/);
+  await expect(hm.nth(1)).toHaveClass(/\bgone\b/);
+  expect(errors).toEqual([]);
+});

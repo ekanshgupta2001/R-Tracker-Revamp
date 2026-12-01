@@ -31,6 +31,37 @@ const LEVELS = [
   { id:12, tier:'Expert',       name:'The Gauntlet',   timeLimit:26, path:[{x:-3,y:-4.4,h:-4},{x:-3.25,y:-1,h:-131},{x:-4.4,y:-2,h:1},{x:-4.25,y:4.25,h:86},{x:-2,y:4.4,h:91},{x:4.25,y:4.25,h:176},{x:4.4,y:2,h:-159},{x:3.25,y:-1,h:180},{x:3.25,y:-4,h:-108},{x:2,y:-4.4,h:-90},{x:-3,y:-4.4,h:-90}] },
 ];
 
+// ── Medal targets ─────────────────────────────────────────────────────────
+// A completed run earns one medal (1–3 stars): gold needs 95% on the line and at most
+// half the time limit (the limit is 2 × par, so gold is par pace: js/level-table.js),
+// silver 85% and 65% of the limit, bronze any finish. starsFor() is the rule
+// finishLevel() applies and medalTargets() what the ready card and the HUD show, so
+// what is shown is what is scored.
+const LEVEL_MEDALS = [
+  { medal: 'gold',   label: 'Gold',   stars: 3, timeFrac: 0.50, accuracy: 0.95 },
+  { medal: 'silver', label: 'Silver', stars: 2, timeFrac: 0.65, accuracy: 0.85 },
+  { medal: 'bronze', label: 'Bronze', stars: 1, timeFrac: 1,    accuracy: 0 },
+];
+
+// Stars (1–3) for a completed run: accuracy 0–1, timeFraction = time / limit.
+function starsFor(accuracy, timeFraction) {
+  for (let i = 0; i < LEVEL_MEDALS.length - 1; i++) {
+    const m = LEVEL_MEDALS[i];
+    if (accuracy >= m.accuracy && timeFraction <= m.timeFrac) return m.stars;
+  }
+  return 1;
+}
+
+// The three targets for a level definition, best first. timeS is the exact threshold;
+// shownS is it rounded down to a tenth (what the card and HUD print, never a promise
+// the run does not keep).
+function medalTargets(def) {
+  return LEVEL_MEDALS.map(m => {
+    const timeS = def.timeLimit * m.timeFrac;
+    return { medal: m.medal, label: m.label, stars: m.stars, timeS: timeS, shownS: Math.floor(timeS * 10 + 1e-9) / 10, accuracy: m.accuracy };
+  });
+}
+
 let appMode = 'freedrive';
 let completedLevels = {};
 let lvl = {
@@ -49,6 +80,7 @@ let lvl = {
   pb: null,        // the level's personal best: { dec (RTGhost.decode), ms, rs, cp } or null
   cpTimes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],   // this attempt's time (ms) at each checkpoint
   split: null,     // the latest split against the best run: { cp, cls, text }
+  medalIdx: -2,    // the medal the HUD highlights (index into medalTargets; -1 = none left)
 };
 
 // ── Personal best: the ghost and the splits (js/teleop/ghost.js) ──────────
@@ -417,8 +449,36 @@ function startCountdown(id) {
   runCountdown();
 }
 
+// The HUD's medal chip for this run: built once, then renderMedalHud() moves the
+// highlight to the best medal still reachable as the clock runs.
+function buildMedalHud(def) {
+  const el = document.getElementById('hud-medals');
+  if (!el) return;
+  el.innerHTML = medalTargets(def).map(t =>
+    `<span class="hm hm-${t.medal}"><i class="hm-dot" aria-hidden="true"></i><b class="hm-name">${t.label}</b>` +
+    `${t.shownS.toFixed(t.medal === 'bronze' ? 0 : 1)}s<span class="hm-acc">${t.accuracy ? ' · ' + Math.round(t.accuracy * 100) + '%' : ''}</span></span>`).join('');
+  el.hidden = false;
+  lvl.medalIdx = -2;
+  renderMedalHud(def);
+}
+
+function renderMedalHud(def) {
+  const el = document.getElementById('hud-medals');
+  if (!el || el.hidden) return;
+  const targets = medalTargets(def);
+  let idx = targets.findIndex(t => lvl.elapsed <= t.shownS);
+  if (idx === lvl.medalIdx) return;
+  lvl.medalIdx = idx;
+  Array.prototype.forEach.call(el.children, (c, i) => {
+    c.classList.toggle('on', i === idx);
+    c.classList.toggle('gone', idx === -1 || i < idx);
+  });
+}
+
 function runCountdown() {
   lvl.phase = 'countdown';
+  const def = getLevelDef();
+  if (def) buildMedalHud(def);
   document.getElementById('level-hud').style.display = 'block';
   showCountdown(3);
   renderLevelsSidebar();
@@ -450,14 +510,28 @@ function readyControlsHTML() {
   return rows.map(r => `<div class="ready-key"><b>${r[0]}</b><span>${r[1]}</span></div>`).join('');
 }
 
+// The medal row on the ready card: each medal's time and the accuracy it needs.
+function readyMedalsHTML(def) {
+  const icon = (window.RT_ICONS && window.RT_ICONS.medal) || '';
+  return medalTargets(def).map(t =>
+    `<div class="rm rm-${t.medal}" role="listitem"><span class="rm-icon" aria-hidden="true">${icon}</span>` +
+    `<b class="rm-name">${t.label}</b><span class="rm-time">${t.medal === 'bronze' ? 'finish in ' + t.shownS.toFixed(0) : '≤ ' + t.shownS.toFixed(1)} s</span>` +
+    `<span class="rm-acc">${t.accuracy ? Math.round(t.accuracy * 100) + '% on the line' : 'any line'}</span></div>`).join('');
+}
+
 function showReadyCard(def) {
   const cps = def.path.length - 1;
-  const gold = Math.round(def.timeLimit * 0.5);
   document.getElementById('ready-level').textContent = `Level ${def.id} · ${def.tier}`;
   document.getElementById('ready-title').textContent = def.name;
   document.getElementById('ready-goal').textContent =
-    `Drive through ${cps} checkpoint${cps === 1 ? '' : 's'} in order within ${def.timeLimit}s. ` +
-    `Stay on the dotted line: three stars need ${gold}s or less and 95% accuracy. The clock starts after the countdown.`;
+    `Drive through ${cps} checkpoint${cps === 1 ? '' : 's'} in order within ${def.timeLimit}s and stay on the dotted line. ` +
+    `The clock starts after the countdown.`;
+  const medals = document.getElementById('ready-medals');
+  medals.innerHTML = readyMedalsHTML(def);
+  medals.hidden = false;
+  const pb = document.getElementById('ready-pb');
+  pb.textContent = lvl.pb ? `Your best: ${(lvl.pb.ms / 1000).toFixed(2)}s. Its ghost drives with you.` : '';
+  pb.hidden = !lvl.pb;
   document.getElementById('ready-controls').innerHTML = readyControlsHTML();
   const card = document.getElementById('ready-card');
   card.style.display = 'block';
@@ -567,10 +641,7 @@ function finishLevel(success) {
     lvl.phase = 'fail';
     showFailCard(def, avgAcc);
   } else {
-    let starCount;
-    if      (avgAcc >= 0.95 && timeFrac <= 0.50) starCount = 3;
-    else if (avgAcc >= 0.85 && timeFrac <= 0.65) starCount = 2;
-    else                                          starCount = 1;
+    const starCount = starsFor(avgAcc, timeFrac);
     const stars = [starCount >= 1, starCount >= 2, starCount >= 3];
 
     const prev = completedLevels[lvl.id];
@@ -777,6 +848,7 @@ function renderLevelsHud() {
     `${Math.max(0, lvl.nextCp - 1)}/${def ? def.path.length - 1 : 0}`;
   const acc = lvl.accFrames > 0 ? Math.round(lvl.accInside / lvl.accFrames * 100) : 100;
   document.getElementById('hud-acc').textContent = acc + '%';
+  if (def) renderMedalHud(def);
   if (def) {
     document.getElementById('ap-time').textContent = lvl.elapsed.toFixed(1) + 's';
     document.getElementById('ap-cp').textContent   = `${Math.max(0, lvl.nextCp - 1)}/${def.path.length - 1}`;

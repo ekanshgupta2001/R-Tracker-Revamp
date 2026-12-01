@@ -434,6 +434,21 @@ input[type=range] {
 .hud-chip.timer-chip { color: #5ad07f; font-size: 15px; }
 .hud-chip.acc-chip   { color: #7cb4f5; }
 .hud-chip.cp-chip    { color: #f3c45c; }
+/* Medal targets during a run: every medal's time, the best one still reachable lit
+   (with the accuracy it needs), the ones the clock has passed struck through. */
+.medal-chip { display: flex; align-items: center; gap: 8px; font-size: 12px; white-space: nowrap; }
+.hm { display: inline-flex; align-items: center; gap: 4px; opacity: 0.72; }
+.hm-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.hm-gold .hm-dot   { background: var(--medal-gold); }
+.hm-silver .hm-dot { background: var(--medal-silver); }
+.hm-bronze .hm-dot { background: var(--medal-bronze); }
+.hm-name, .hm-acc { display: none; }
+.hm.on { opacity: 1; }
+.hm.on .hm-name { display: inline; }
+.hm.on .hm-acc  { display: inline; font-weight: 600; }
+.hm.on .hm-dot  { box-shadow: 0 0 0 2px var(--text-on-sky); }
+.hm.gone { opacity: 0.4; text-decoration: line-through; }
+
 /* the split against the best run: --sim-split-* are set for this dark chip in both themes */
 .split-chip { margin-left: auto; white-space: nowrap; }
 .split-chip.split-ahead  { color: var(--sim-split-ahead); }
@@ -502,7 +517,26 @@ input[type=range] {
   border-top-color: var(--gold);
 }
 #ready-card .rc-level { margin-bottom: 4px; }
+#ready-card [hidden] { display: none; }
 .ready-goal { font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin: 6px 0 12px; }
+/* Medal targets before the run: one column per medal, its icon in the medal's colour. */
+.ready-medals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: -4px 0 10px; }
+.rm {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 4px; border-radius: 9px; border: 1px solid var(--glass-border);
+  font-size: 11px; color: var(--text-secondary); line-height: 1.3;
+}
+.rm-gold   { background: var(--medal-gold-soft); }
+.rm-silver { background: var(--medal-silver-soft); }
+.rm-bronze { background: var(--medal-bronze-soft); }
+.rm-icon { width: 18px; height: 18px; }
+.rm-icon svg { width: 100%; height: 100%; display: block; }
+.rm-gold .rm-icon   { color: var(--medal-gold); }
+.rm-silver .rm-icon { color: var(--medal-silver); }
+.rm-bronze .rm-icon { color: var(--medal-bronze); }
+.rm-name { color: var(--text); font-size: 11.5px; }
+.rm-time { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ready-pb { font-size: 11.5px; color: var(--gold-text); font-weight: 600; margin: -4px 0 10px; }
 .ready-controls {
   display: grid; grid-template-columns: auto 1fr; gap: 4px 12px;
   text-align: left; font-size: 12px; color: var(--text-secondary);
@@ -514,6 +548,9 @@ input[type=range] {
 @media (max-height: 500px) and (orientation: landscape), (max-width: 400px) {
   #ready-card { padding: 10px 12px; }
   .ready-goal { margin: 2px 0 8px; font-size: 11px; }
+  .ready-medals { gap: 4px; margin: 0 0 8px; }
+  .rm { padding: 4px 2px; font-size: 10.5px; }
+  .rm-icon { display: none; }
   .ready-controls { margin-bottom: 8px; padding: 6px 10px; font-size: 11px; }
 }
 .rc-pb { color: var(--gold-text); font-weight: 650; }

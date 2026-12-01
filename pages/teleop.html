@@ -40,6 +40,7 @@
           </div>
           <!-- the split against the best run at the last checkpoint (js/teleop/levels.js showSplit) -->
           <div class="hud-row hud-row-low">
+            <div class="hud-chip medal-chip" id="hud-medals" hidden></div>
             <div class="hud-chip split-chip" id="hud-split" hidden></div>
           </div>
         </div>
@@ -76,6 +77,8 @@
           <div class="rc-level" id="ready-level">Level 1</div>
           <div class="rc-title" id="ready-title">Straight Shot</div>
           <p class="ready-goal" id="ready-goal"></p>
+          <div class="ready-medals" id="ready-medals" role="list" aria-label="Medal targets" hidden></div>
+          <p class="ready-pb" id="ready-pb" hidden></p>
           <div class="ready-controls" id="ready-controls"></div>
           <div class="rc-btns">
             <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
