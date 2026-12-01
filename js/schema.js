@@ -3,10 +3,12 @@
 // by createEmptyState()/createEmptyPhase(), it is not stored. Bump SCHEMA_VERSION
 // and add a MIGRATIONS entry whenever the shape changes.
 //
-// meta carries two UI flags alongside the bookkeeping: firstRunDismissed (the home
-// page's welcome panel) and exportReminderDismissed (the ✕ on the unsaved-progress
-// banner, cleared again by every export/import). Both are plain booleans that
-// fillDefaults() supplies when missing, so adding one is not a schema bump.
+// meta carries three UI flags alongside the bookkeeping: firstRunDismissed (the home
+// page's welcome panel), exportReminderDismissed (the ✕ on the unsaved-progress
+// banner, cleared again by every export/import) and teleopAlliance ('red' | 'blue':
+// the TeleOp 3D view's bumper colour and driver-station side). fillDefaults()
+// supplies each when missing and validateImport() resets a bad teleopAlliance, so
+// adding one is not a schema bump.
 //
 // Schema versions: 1 = v1 export shape; 2 = per-run driver records (driver.runs);
 // 3 = path-planner headings in Pedro's convention; 4 = curriculum phases carry
@@ -36,6 +38,7 @@
   var VALID_STATUSES = ['locked', 'not_started', 'in_progress', 'submitted', 'verified'];
   var RESULT_STATUSES = ['ungraded', 'graded', 'reflection'];
   var ATTEMPT_KINDS = ['mc', 'theory', 'code'];
+  var TELEOP_ALLIANCES = ['red', 'blue'];
 
   var LIMITS = {
     coachReports: 20,
@@ -167,7 +170,8 @@
         lastExportedAt: null,
         dirtySinceExport: false,
         firstRunDismissed: false,        // home page welcome panel closed with "Start fresh"
-        exportReminderDismissed: false   // unsaved-progress banner closed; reset on export/import
+        exportReminderDismissed: false,  // unsaved-progress banner closed; reset on export/import
+        teleopAlliance: 'red'            // TeleOp 3D view: bumper colour and driver-station side
       },
       profile: { displayName: '' },
       driver: {
@@ -369,6 +373,10 @@
     }
     if (!isPlainObject(obj)) { err('Not a progress file (expected a JSON object).'); return { ok: false, errors: errors, warnings: warnings }; }
     if (!isPlainObject(obj.meta) || obj.meta.app !== 'r-tracker') err('Not an R-Tracker progress file (missing meta.app).');
+    else if (obj.meta.teleopAlliance !== undefined && TELEOP_ALLIANCES.indexOf(obj.meta.teleopAlliance) === -1) {
+      warnings.push('meta.teleopAlliance is invalid — reset to red.');
+      obj.meta.teleopAlliance = 'red';
+    }
     if (!isInt(obj.schemaVersion) || obj.schemaVersion < 1) err('Missing or invalid schemaVersion.');
     else if (obj.schemaVersion > SCHEMA_VERSION) err('File was made by a newer version of R-Tracker (schema ' + obj.schemaVersion + ').');
 

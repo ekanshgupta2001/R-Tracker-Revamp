@@ -247,3 +247,29 @@ test('export → import round trip keeps the schema 6 theory fields', () => {
   assert.equal(S.isTheoryCheck(CHECK), true);
   assert.equal(S.isTheoryCheck(null), false);
 });
+
+// meta.teleopAlliance (TeleOp 3D view: bumper colour, driver-station side) is a UI flag:
+// a default, no schema bump, and an invalid imported value is reset with a warning.
+test('meta.teleopAlliance defaults to red, survives a round trip, and an invalid value is reset', () => {
+  assert.equal(S.SCHEMA_VERSION, 6);
+  assert.equal(S.createEmptyState().meta.teleopAlliance, 'red');
+  const old = S.createEmptyState();
+  delete old.meta.teleopAlliance;
+  assert.equal(S.migrate(JSON.parse(JSON.stringify(old))).meta.teleopAlliance, 'red', 'filled in for an older file');
+  const blue = S.createEmptyState();
+  blue.meta.teleopAlliance = 'blue';
+  const parsed = JSON.parse(JSON.stringify(blue));
+  const ok = S.validateImport(parsed);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.warnings.length, 0, ok.warnings.join(' | '));
+  assert.equal(S.migrate(parsed).meta.teleopAlliance, 'blue');
+  for (const bad of ['green', '', 1, null, { red: true }]) {
+    const s = S.createEmptyState();
+    s.meta.teleopAlliance = bad;
+    const obj = JSON.parse(JSON.stringify(s));
+    const r = S.validateImport(obj);
+    assert.equal(r.ok, true, String(bad));
+    assert.equal(obj.meta.teleopAlliance, 'red', String(bad));
+    assert.ok(r.warnings.includes('meta.teleopAlliance is invalid — reset to red.'), r.warnings.join(' | '));
+  }
+});
