@@ -164,7 +164,7 @@ R-Tracker/
 │   ├── helpers/state.js        # seed/read state, quiz helpers
 │   ├── *.spec.js               # Playwright: smoke, network-audit, persistence, report, curriculum, teleop-rating, responsive
 │   ├── *.test.js               # node --test: grader / code-check / driver-rating fixtures
-│   └── fixtures/               # theory-samples.json, theory-paraphrases.json (frozen), driver-runs.json, code-samples/
+│   └── fixtures/               # theory-samples.json, theory-paraphrases/-misconceptions/-heldout.json, driver-runs.json, code-samples/
 ├── playwright.config.js
 ├── netlify.toml                # static publish + security headers incl. CSP
 ├── AUDIT.md                    # running log of every data flow and why it is safe
@@ -321,21 +321,36 @@ R-Tracker/
   titles + phrases + co-occurrence terms is ≥ 0.50 (`copied`; 0.35–0.50 only adds `copy-note`), or when
   its stopword ratio is < 0.18 or ≥ 80% of its tokens are rubric evidence (`keyword-dump`), so
   co-occurrence never rescues a pasted answer. Negation (`negatable` concepts) is clause-aware: a
-  negator ≤ 4 tokens before the evidence in the same clause with only function words or intensifiers
-  between, or a postposed denial ("has nothing to do with", "doesn't matter", …) ≤ 3 tokens after;
-  "not only / not just / no matter / no doubt" never negate. A `negatable` disqualifier does not fire
-  after a negator or "if/unless/whether" ≤ 3 tokens before it. A pass scores 70–100, a fail 0–60.
+  negator ≤ 4 tokens before the evidence in the same clause with only function words, intensifiers
+  or light verbs between ("will not go past the target", "does not depend on lighting"), or ≤ 8
+  across a list of key ideas joined by and/or/nor ("neither does the distance or the angle"); or a
+  denial after it: a fixed form ("has nothing to do with", "is irrelevant") or a negator plus a
+  denial verb ("doesn't matter", "never change the result", "is not helpful"). "not only / not just
+  / doesn't just / no matter / no doubt" never negate, and a denial inside an if/unless/whether clause
+  is only supposed. **An answer with a negated concept cannot pass** (score ≤ 40, "You wrote the
+  opposite of …"), however many other ideas it names; concepts whose words are routinely denied in a
+  correct answer are therefore not `negatable` (hsv `rgb-absolute`: "hue does not depend on
+  brightness"; closed-loop `variation`: "with closed-loop the battery doesn't matter") and their
+  misconceptions are disqualifier phrases instead (role swaps such as "RGB is the more stable",
+  "open-loop is the more reliable"). Every disqualifier group is `negatable` and does not fire after a
+  negator or "if/unless/whether" ≤ 3 tokens before it; universal claims ("works in every room",
+  "always gives the same") are disqualifiers. A pass scores 70–100, a fail 0–60.
   Results carry `need`, `total`, `checklist[{ id, hit, negated, via }]` and `reasons[{ flag, text }]`
   from `RTGrader.flagReason()`; `{ explain: true }` adds a `debug` object that is never stored. The
   card shows "2 of 3 key ideas", a reason line per flag and a tick/cross checklist with hints, never
   a score; after a reload it is rebuilt from the stored `check` (a passed answer: `bestCheck`), and an
   answer checked by an earlier rubric keeps its verdict with a quiet note. Calibrated with
-  `node tools/grader-diagnose.mjs` on `tests/fixtures/theory-samples.json` (87 samples: 48 graded
-  originals + 4 reflections, then 35 attacks) and the frozen `tests/fixtures/theory-paraphrases.json`
-  (109 synthetic answers written blind to the matcher: 72 correct, 37 partial): originals 48/48, all
-  35 attacks fail, paraphrases 72/72 correct passing and 37/37 partials failing, concept agreement
-  354/355; correct answers reach at most 0.25 overlap / 0.48 density. Never edit either fixture to fit
-  the grader. Resubmitting a passed answer logs `graded: false` (no BKT credit); 10 s cooldown
+  `node tools/grader-diagnose.mjs` on four fixtures: `theory-samples.json` (87 samples: 48 graded
+  originals + 4 reflections, then 35 attacks), the frozen `theory-paraphrases.json` (109 synthetic
+  answers written blind to the matcher: 72 correct, 37 partial), the frozen
+  `theory-misconceptions.json` (36 answers a mentor would mark wrong — the opposite stated, a classic
+  misconception, or fluent and off-topic with a key noun — written blind and seeded with five
+  reviewer probes; 28/36 failed before the rules above, all 36 must fail) and `theory-heldout.json`
+  (72 answers written blind, then used to remove three loose rules, so a regression set with floors:
+  correct ≥ 90% passing, partials ≥ 85% failing). Now: originals 48/48, all 35 attacks fail,
+  paraphrases 72/72 correct passing and 37/37 partials failing (concept agreement 354/355),
+  misconceptions 36/36 failing, held-out 48/48 and 23/24; correct answers reach at most 0.25 overlap /
+  0.48 density. Never edit a fixture to fit the grader. Resubmitting a passed answer logs `graded: false` (no BKT credit); 10 s cooldown
   (`RT_THEORY_COOLDOWN_MS` override).
 - Code (`js/code-check.js` `structural-2` + `js/curriculum/code-rules.js` `rules-4`):
   `checkCode(phaseId, code, { references, kit })` parses the submission with `RTJavaStructure`
