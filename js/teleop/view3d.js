@@ -21,7 +21,7 @@
 //
 // Test hooks (never set by the app):
 //   window.__RT_NO_WEBGL = true            behave as if WebGL were unavailable
-//   window.RT_3D_SIM_SLOW_MS = n           feed the ladder n ms per frame instead of the real interval
+//   window.RT_3D_SIM_SLOW_MS = n | [n0..n4]  feed the ladder n ms per frame (or per tier) instead of the real interval
 //   window.RT_3D_PIN_TIER = n              hold detail tier n (frame-time measurements)
 //   window.RT_3D_CAMERA_OVERRIDE = { position, target, fov, noFog }   a fixed camera (screenshots)
 // window.RT3D.stats() returns a read-only summary for tests.
@@ -48,13 +48,14 @@
   var unavailableMsg = '';
   var contextLost = false;
   var scene = null, camera = null, renderer = null, controls = null, palette = null, fog = null;
-  var lights = {}, fieldGroup = null, fieldMat = null;
+  var lights = {}, fieldGroup = null, fieldMat = null, obstacles = [];
   var robotRoot = null, robotModel = null, stlMesh = null, stlBaseSize = 18;
   var overlay = null, overlayKey = '';
   var viewMode = '2d', camMode = 'orbit', orbitSaved = null, lastTarget = null;
   var chaseState = null, driverState = null;
   var ladder = null, tier = 0, lastTs = 0;
   var frames = {};
+  var renderedFrames = 0;
   var wheelAngles = { fl: 0, fr: 0, bl: 0, br: 0 };
   var bindings = [];
   var statusTimer = null;
@@ -277,6 +278,7 @@
     fieldGroup.add(FM.buildPerimeter(THREE, palette));
     if (typeof COLLISION_ZONES !== 'undefined') {
       COLLISION_ZONES.forEach(function (z) { fieldGroup.add(FM.buildElement(THREE, palette, z)); });
+      obstacles = COLLISION_ZONES.map(FM.zoneBox);   // the chase camera rises over these
     }
     scene.add(fieldGroup);
   }
@@ -335,6 +337,7 @@
       return;
     }
     var sim = window.RT_3D_SIM_SLOW_MS;
+    if (Array.isArray(sim)) sim = sim[tier];
     var r = ladder.sample(typeof sim === 'number' && sim > 0 ? sim : interval);
     if (r && r.changed) applyTier(r.tier);
   }
@@ -412,7 +415,7 @@
     }
     var pose = { x: bot.x * FT, z: -bot.y * FT, hdg: bot.hdg };
     if (camMode === 'chase') {
-      var c = FM.chasePose(pose, chaseState, dt);
+      var c = FM.chasePose(pose, chaseState, dt, obstacles);
       chaseState = c.state;
       applyPose(c);
     } else {
@@ -445,7 +448,10 @@
     if (lvl.phase === 'attempt' && typeof posAtT === 'function') {
       var gp = posAtT(def.path, lvl.ghostT);
       var gh = typeof ghostHeadingAtT === 'function' ? ghostHeadingAtT(def.path, lvl.ghostT) : 0;
-      overlay.setGhost({ x: gp.x * FT, z: -gp.y * FT, hdg: gh }, robotSize());
+      var g = { x: gp.x * FT, z: -gp.y * FT, hdg: gh };
+      // never translucent between the camera and the robot (field-models.js ghostFade)
+      var fade = FM.ghostFade(g, camera.position, { x: bot.x * FT, z: -bot.y * FT, hdg: bot.hdg }, camMode === 'chase' && !window.RT_3D_CAMERA_OVERRIDE);
+      overlay.setGhost(g, robotSize(), fade);
     } else overlay.setGhost(null);
   }
 
@@ -563,9 +569,10 @@
     FM.WHEEL_IDS.forEach(function (id) { wheelAngles[id] += FM.wheelStep(w[id], dt); });
     if (robotModel && robotModel.group.visible) robotModel.setWheelAngles(wheelAngles);
 
-    updateOverlay(now);
     updateCamera(dt);
+    updateOverlay(now);
     renderer.render(scene, camera);
+    renderedFrames++;
   };
 
   // ── STL robot model ──────────────────────────────────────────────────────
@@ -709,13 +716,22 @@
       out.cameraPosition = rounded(camera.position);
       out.cameraTarget = lastTarget ? rounded(lastTarget) : null;
       out.fov = camera.fov;
-      out.overlay = overlay ? { level: overlay.spec.id, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible } : null;
+      out.overlay = overlay ? { level: overlay.spec.id, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible, ghostOpacity: overlay.ghostOpacity() } : null;
+      // where the robot and the next checkpoint fall in the view (normalised device coords, −1..1)
+      camera.updateMatrixWorld();
+      var ndc = function (x, y, z) { var v = new THREE.Vector3(x, y, z).project(camera); return { x: Math.round(v.x * 1000) / 1000, y: Math.round(v.y * 1000) / 1000, inFront: v.z < 1 }; };
+      out.projected = { robot: ndc(bot.x * FT, 7, -bot.y * FT) };
+      if (overlay && typeof lvl !== 'undefined' && lvl.nextCp < overlay.spec.checkpoints.length) {
+        var cp = overlay.spec.checkpoints[lvl.nextCp];
+        out.projected.nextCheckpoint = ndc(cp.x, 0, cp.z);
+      }
       out.frames = {};
       Object.keys(frames).forEach(function (k) {
         var a = frames[k];
         out.frames[k] = { n: a.length, p50: FM.percentile(a, 0.5), p90: FM.percentile(a, 0.9) };
       });
-      out.ladder = { changes: ladder.changes.slice(), floor: ladder.floor, pinned: typeof window.RT_3D_PIN_TIER === 'number' };
+      out.renderedFrames = renderedFrames;
+      out.ladder = { changes: ladder.changes.slice(), floor: ladder.floor, lowest: ladder.maxTier, pinned: typeof window.RT_3D_PIN_TIER === 'number' };
       if (opts && opts.pixels) out.pixels = samplePixels();
       return out;
     }
