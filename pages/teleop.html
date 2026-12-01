@@ -50,7 +50,7 @@
           <div class="rc-medal" id="rc-medal"></div>
           <div class="rc-title" id="rc-title">Level Complete!</div>
           <div class="rc-level" id="rc-level">Level 1 &mdash; Straight Shot</div>
-          <div class="rc-stars">
+          <div class="rc-stars" id="rc-stars">
             <span class="rc-star" id="rc-s1">&#9733;</span>
             <span class="rc-star" id="rc-s2">&#9733;</span>
             <span class="rc-star" id="rc-s3">&#9733;</span>
@@ -59,7 +59,7 @@
           <div class="rc-delta" id="rc-delta"></div>
           <div class="rc-btns">
             <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
-            <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
+            <button class="btn" id="rc-list-btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span><span class="lb-text">Levels</span></button>
             <button class="btn active" id="rc-next-btn" onclick="nextLevel()">Next<span class="rt-icon" data-rt-icon="chevronRight"></span></button>
           </div>
         </div>
@@ -69,7 +69,7 @@
           <div class="fail-level" id="fail-level">Keep practicing!</div>
           <div class="fail-btns">
             <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
-            <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
+            <button class="btn" id="fail-list-btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span><span class="lb-text">Levels</span></button>
           </div>
         </div>
         <!-- Shown before a level's first attempt: the goal and the controls; the clock waits for Begin. -->
@@ -81,7 +81,7 @@
           <p class="ready-pb" id="ready-pb" hidden></p>
           <div class="ready-controls" id="ready-controls"></div>
           <div class="rc-btns">
-            <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
+            <button class="btn" id="ready-list-btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span><span class="lb-text">Levels</span></button>
             <button class="btn active" id="ready-begin" onclick="beginAttempt()"><span class="rt-icon" data-rt-icon="play"></span>Begin attempt</button>
           </div>
         </div>
@@ -92,6 +92,7 @@
         <div id="mode-tabs">
           <button class="mode-tab active" id="tab-freedrive" onclick="switchMode('freedrive')">Free Drive</button>
           <button class="mode-tab" id="tab-levels" onclick="switchMode('levels')">Levels</button>
+          <button class="mode-tab" id="tab-drills" onclick="switchMode('drills')">Drills</button>
         </div>
         <div id="ctrl-bar">
           <button class="btn active" id="btn-mec" onclick="setDrive('mecanum')">Mecanum</button>
@@ -132,7 +133,7 @@
         <div class="stick stick-x" id="stick-r" aria-hidden="true"><span class="stick-knob"></span><span class="stick-lbl">Turn</span></div>
       </div>
     </aside>
-    <button id="panel-toggle" class="panel-handle" onclick="togglePanel()" aria-controls="sidebar-teleop levels-sidebar" aria-expanded="true" aria-label="Hide panel (P)" title="Hide panel (P)"><span class="rt-icon" data-rt-icon="chevronRight"></span><span class="ph-lbl">Hide panel</span></button>
+    <button id="panel-toggle" class="panel-handle" onclick="togglePanel()" aria-controls="sidebar-teleop levels-sidebar drills-sidebar" aria-expanded="true" aria-label="Hide panel (P)" title="Hide panel (P)"><span class="rt-icon" data-rt-icon="chevronRight"></span><span class="ph-lbl">Hide panel</span></button>
     <div id="sidebar-teleop">
       <div class="panel">
         <div class="ptitle">Match Timer</div>
@@ -247,7 +248,7 @@
           <div><b>H</b> — Hide / show the mini stats</div>
           <div><b>V</b> — Switch 2D / 3D view</div>
           <div><b>C</b> — 3D camera: orbit, chase, driver</div>
-          <div><b>Esc</b> — Leave a level</div>
+          <div><b>Esc</b> — Leave a level or drill</div>
         </div>
       </div>
     </div>
@@ -267,6 +268,27 @@
         </div>
       </div>
       <div id="lvl-list"></div>
+    </div>
+    <!-- Drills (js/teleop/drills.js): practice that is never rated -->
+    <div id="drills-sidebar">
+      <div id="drill-attempt" hidden>
+        <div class="ap-title" id="dp-name">Drill</div>
+        <div class="ap-row"><span class="ap-lbl">Progress</span><span class="ap-val" id="dp-progress">—</span></div>
+        <div class="ap-row"><span class="ap-lbl">Your best</span><span class="ap-val" id="dp-best">—</span></div>
+        <div class="ap-btns">
+          <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
+          <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>List</button>
+        </div>
+      </div>
+      <div class="tier-header">Drills</div>
+      <p class="drill-note">Short exercises for one skill each. Practice only: drills never change your rating, stars or unlocks.</p>
+      <div id="drill-list"></div>
+      <div class="drill-seed">
+        <label for="drill-seed-input">Reaction seed</label>
+        <input id="drill-seed-input" class="rt-input" type="number" min="1" max="9999" step="1" inputmode="numeric" onchange="setDrillSeed(this.value)">
+        <button class="btn" onclick="rerollDrillSeed()"><span class="rt-icon" data-rt-icon="shuffle"></span>New seed</button>
+      </div>
+      <p class="drill-note">The same seed always gives the same order of targets, so a run can be repeated.</p>
     </div>
   </main>
 
@@ -362,6 +384,8 @@
   <script defer src="../js/teleop/metrics.js"></script>
   <script defer src="../js/teleop/ghost.js"></script>
   <script defer src="../js/teleop/levels.js"></script>
+  <script defer src="../js/teleop/drills.js"></script>
+  <script defer src="../js/teleop/modes.js"></script>
   <script defer src="../js/teleop/persist.js"></script>
   <script defer src="../js/teleop/coach.js"></script>
   <script defer src="../js/teleop/field-models.js"></script>

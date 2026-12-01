@@ -62,11 +62,18 @@ function medalTargets(def) {
   });
 }
 
+// 'freedrive' | 'levels' | 'drills' (js/teleop/modes.js switches it; isRunMode() is
+// true for the two whose runs use `lvl`).
 let appMode = 'freedrive';
 let completedLevels = {};
+// The run on the field: a level, the daily challenge or a drill (kind), and its phase:
+// select → ready (the card; robot frozen, untimed) → countdown → attempt → result | fail.
 let lvl = {
   phase: 'select',
-  id: null,
+  kind: 'level',   // 'level' | 'daily' (def is the day's variant) | 'drill' (js/teleop/drills.js; state in drill)
+  id: null,        // level id, or the drill id
+  def: null,       // the daily challenge's level definition
+  drill: null,
   countdownVal: 3,
   countdownTs: 0,
   elapsed: 0,
@@ -89,7 +96,7 @@ let lvl = {
 let pbRecorder = null;
 let pbGhostOn = true;                    // the ghost toggle; the splits show either way
 const _pbPose = { x: 0, y: 0, h: 0, rs: 18 };
-const _pbColour = { cls: null, value: '' };
+const _simColours = { cls: null, values: {} };
 const SPLIT_ANNOUNCE_GAP_MS = 2500;      // screen readers hear at most one split per gap
 const _splitSay = { last: -1e9, timer: null, text: '' };
 
@@ -156,8 +163,9 @@ function distToPath(rx, ry, path) {
 
 // ── Level Drawing ─────────────────────────────────────────────────────────
 function drawLevelOverlay() {
-  if (appMode !== 'levels') return;
+  if (!isRunMode()) return;
   if (lvl.phase === 'select') return;
+  if (lvl.kind === 'drill') { drawDrillOverlay(); return; }
   const def = getLevelDef();
   if (!def) return;
   const path = def.path;
@@ -311,21 +319,20 @@ function pbGhostPose() {
   return _pbPose;
 }
 
-// --sim-ghost-pb, re-read only when the theme class on <html> changes.
-function pbGhostColour() {
+// A --sim-* token's colour for the 2D canvas, re-read only when the theme class on
+// <html> changes.
+function simColour(name) {
   const root = document.documentElement;
-  if (_pbColour.cls !== root.className) {
-    _pbColour.cls = root.className;
-    _pbColour.value = getComputedStyle(root).getPropertyValue('--sim-ghost-pb').trim();
-  }
-  return _pbColour.value;
+  if (_simColours.cls !== root.className) { _simColours.cls = root.className; _simColours.values = {}; }
+  if (!(name in _simColours.values)) _simColours.values[name] = getComputedStyle(root).getPropertyValue(name).trim();
+  return _simColours.values[name];
 }
 
 // 2D: a translucent square turned to the best run's heading, with a denser band on
 // its front edge — gold where the pace ghost is a plain blue square.
 function drawPbGhost2D(s, ftx, fty) {
   const p = pbGhostPose();
-  const colour = p && pbGhostColour();
+  const colour = p && simColour('--sim-ghost-pb');
   if (!colour) return;
   const r = (p.rs / 24) * s;
   ctx.save();
@@ -403,8 +410,37 @@ function savePersonalBest(run) {
 }
 
 // ── Level Logic ───────────────────────────────────────────────────────────
-function getLevelDef() { return LEVELS.find(l => l.id === lvl.id) || null; }
+// The definition the run drives: a LEVELS entry, the daily variant, or null for a drill.
+function getLevelDef() {
+  if (lvl.kind === 'daily') return lvl.def;
+  if (lvl.kind === 'drill') return null;
+  return LEVELS.find(l => l.id === lvl.id) || null;
+}
 function isLevelUnlocked(id) { return id === 1 || !!completedLevels[id - 1]; }
+
+// What every run (level, daily challenge, drill) starts from: the robot on its start
+// (facing startHdg, else north), the clock at zero, fresh per-run accumulators and the
+// physics it is driven at, no card and no countdown showing.
+function resetRun(kind, id, start, startHdg) {
+  lvl.kind = kind; lvl.id = id;
+  lvl.def = null; lvl.drill = null; lvl.pb = null;
+  lvl.countdownVal = 3; lvl.elapsed = 0;
+  lvl.nextCp = 1; lvl.cpCooldown = 0.4;
+  lvl.accInside = 0; lvl.accFrames = 0; lvl.ghostT = 0;
+  resetRobot();
+  bot.x = start.x; bot.y = start.y;
+  if (typeof startHdg === 'number') bot.hdg = startHdg;
+  driverMetrics.pendingReactionTs = null;
+  // Per-run diagnostics (sampled once the attempt starts) and the physics the run
+  // was driven at: par times assume the defaults, so a run at other settings is
+  // stored but not rated (js/level-table.js).
+  lvl.style = newStyleAcc();
+  lvl.physics = { maxSpd: cfg.maxSpd, turnRate: cfg.turnRate, accel: cfg.accel, braking: cfg.braking, inputDelay: cfg.inputDelay };
+  hideSplit();
+  hideCards();
+  document.getElementById('countdown-overlay').classList.remove('visible');
+  if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
+}
 
 // A level starts in two steps. startLevel() (the level list, Next, Home's
 // #level-N link) puts the robot on the start and shows the ready card: the goal
@@ -412,23 +448,10 @@ function isLevelUnlocked(id) { return id === 1 || !!completedLevels[id - 1]; }
 // startCountdown() (Retry, and Begin) goes straight to 3-2-1.
 function prepareLevel(id) {
   if (!isLevelUnlocked(id)) return false;
-  lvl.id = id;
-  lvl.countdownVal = 3; lvl.elapsed = 0;
-  lvl.nextCp = 1; lvl.cpCooldown = 0.4;
-  lvl.accInside = 0; lvl.accFrames = 0; lvl.ghostT = 0;
-
-  const def = getLevelDef();
-  const spawn = def.path[0];
-  resetRobot();
-  bot.x = spawn.x; bot.y = spawn.y;
-
+  const def = LEVELS.find(l => l.id === id);
+  if (!def) return false;
+  resetRun('level', id, def.path[0]);
   prevRatingBeforeLevel = computeOverallRating();
-  driverMetrics.pendingReactionTs = null;
-  // Per-run diagnostics (sampled once the attempt starts) and the physics the run
-  // was driven at: par times assume the defaults, so a run at other settings is
-  // stored but not rated (js/level-table.js).
-  lvl.style = newStyleAcc();
-  lvl.physics = { maxSpd: cfg.maxSpd, turnRate: cfg.turnRate, accel: cfg.accel, braking: cfg.braking, inputDelay: cfg.inputDelay };
   // The best run to race, and this run's trace from the start pose (the robot waits there).
   lvl.pb = loadPersonalBest(id);
   if (typeof RTGhost !== 'undefined') {
@@ -436,11 +459,6 @@ function prepareLevel(id) {
     pbRecorder.reset();
     pbRecorder.sample(0, bot.x, bot.y, bot.hdg);
   }
-  hideSplit();
-
-  hideCards();
-  document.getElementById('countdown-overlay').classList.remove('visible');
-  if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
   return true;
 }
 
@@ -479,9 +497,16 @@ function runCountdown() {
   lvl.phase = 'countdown';
   const def = getLevelDef();
   if (def) buildMedalHud(def);
+  else document.getElementById('hud-medals').hidden = true;      // drills score, they have no medals
   document.getElementById('level-hud').style.display = 'block';
   showCountdown(3);
-  renderLevelsSidebar();
+  renderRunSidebar();
+}
+
+// The panel of the mode the run belongs to.
+function renderRunSidebar() {
+  if (lvl.kind === 'drill' || appMode === 'drills') { if (typeof renderDrillsSidebar === 'function') renderDrillsSidebar(); }
+  else renderLevelsSidebar();
 }
 
 function startLevel(id) {
@@ -493,20 +518,20 @@ function startLevel(id) {
 }
 
 function beginAttempt() {
-  if (appMode !== 'levels' || lvl.phase !== 'ready') return;
+  if (!isRunMode() || lvl.phase !== 'ready') return;
   hideCards();
   runCountdown();
 }
 
 // The controls line follows the input the student is using: a connected gamepad,
 // the on-screen sticks (html.rt-touch, js/teleop/touch.js), else the keyboard.
-function readyControlsHTML() {
+function readyControlsHTML(noun) {
   const cls = document.documentElement.classList;
   const rows = cls.contains('rt-gamepad')
     ? [['Left stick', 'drive and strafe'], ['Right stick', 'turn']]
     : cls.contains('rt-touch')
       ? [['Left stick', 'drive and strafe'], ['Right stick', 'turn left / right']]
-      : [['W / S', 'forward / back'], ['A / D', 'strafe left / right'], ['← / →', 'turn left / right'], ['Esc', 'leave the level']];
+      : [['W / S', 'forward / back'], ['A / D', 'strafe left / right'], ['← / →', 'turn left / right'], ['Esc', 'leave the ' + (noun || 'level')]];
   return rows.map(r => `<div class="ready-key"><b>${r[0]}</b><span>${r[1]}</span></div>`).join('');
 }
 
@@ -532,7 +557,21 @@ function showReadyCard(def) {
   const pb = document.getElementById('ready-pb');
   pb.textContent = lvl.pb ? `Your best: ${(lvl.pb.ms / 1000).toFixed(2)}s. Its ghost drives with you.` : '';
   pb.hidden = !lvl.pb;
-  document.getElementById('ready-controls').innerHTML = readyControlsHTML();
+  openReadyCard('level');
+}
+
+// The list buttons on the cards go back to the run's list: "Levels" or "Drills".
+function setListButtons(label) {
+  ['ready-list-btn', 'rc-list-btn', 'fail-list-btn'].forEach(id => {
+    const el = document.querySelector('#' + id + ' .lb-text');
+    if (el) el.textContent = label;
+  });
+}
+
+// Show the ready card (its text already set) and put focus on Begin attempt.
+function openReadyCard(noun) {
+  document.getElementById('ready-controls').innerHTML = readyControlsHTML(noun);
+  setListButtons(noun === 'drill' ? 'Drills' : 'Levels');
   const card = document.getElementById('ready-card');
   card.style.display = 'block';
   requestAnimationFrame(() => {
@@ -565,15 +604,16 @@ function showCountdown(n) {
 }
 
 function updateLevel(dt) {
-  if (appMode !== 'levels') return;
+  if (!isRunMode()) return;
   if (lvl.phase !== 'attempt') return;
+  if (lvl.kind === 'drill') { updateDrill(dt); return; }
   const def = getLevelDef();
   if (!def) return;
 
   lvl.elapsed += dt;
   lvl.ghostT = Math.min(1, lvl.elapsed / def.timeLimit);
   const tMs = lvl.elapsed * 1000;
-  if (pbRecorder) pbRecorder.sample(tMs, bot.x, bot.y, bot.hdg);
+  if (pbRecorder && lvl.kind === 'level') pbRecorder.sample(tMs, bot.x, bot.y, bot.hdg);
 
   const dist = distToPath(bot.x, bot.y, def.path);
   if (dist < LVL_ACC_TOL) lvl.accInside++;
@@ -671,6 +711,8 @@ function showResultCard(stars, acc, time, def, run, pbInfo) {
 
   const card = document.getElementById('result-card');
   card.className = medals[starCount];
+  document.getElementById('rc-stars').hidden = false;
+  setListButtons('Levels');
   // One medal icon; the card's bronze/silver/gold class colours it (css/teleop.css).
   document.getElementById('rc-medal').innerHTML = starCount && window.RT_ICONS ? window.RT_ICONS.medal : '';
   document.getElementById('rc-title').textContent = medalLabel[starCount];
@@ -724,6 +766,7 @@ function showResultCard(stars, acc, time, def, run, pbInfo) {
 }
 
 function showFailCard(def, avgAcc) {
+  setListButtons('Levels');
   const cpDone  = Math.max(0, lvl.nextCp - 1);
   const cpTotal = def.path.length - 1;
   document.getElementById('fail-level').textContent =
@@ -741,42 +784,27 @@ function hideCards() {
   });
 }
 
-function retryLevel()   { hideCards(); if (lvl.id) startCountdown(lvl.id); }
+function retryLevel() {
+  hideCards();
+  if (lvl.kind === 'drill') { retryDrill(); return; }
+  if (lvl.id) startCountdown(lvl.id);
+}
+// Back to the list: nothing on the field, nothing timed.
 function exitToSelect() {
   hideCards();
+  const wasDrill = lvl.kind === 'drill';
   lvl.phase = 'select'; lvl.id = null; lvl.style = null;
+  lvl.kind = 'level'; lvl.def = null; lvl.drill = null; lvl.pb = null;
   document.getElementById('level-hud').style.display = 'none';
   document.getElementById('countdown-overlay').classList.remove('visible');
   if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
   renderLevelsSidebar();
+  if ((wasDrill || appMode === 'drills') && typeof renderDrillsSidebar === 'function') renderDrillsSidebar();
 }
 function nextLevel() {
   const nextId = lvl.id + 1;
   hideCards();
   if (isLevelUnlocked(nextId)) startLevel(nextId); else exitToSelect();
-}
-
-function switchMode(mode) {
-  if (typeof togglePanel === 'function') togglePanel(true);   // picking a mode brings a folded panel back (ui.js)
-  if (appMode === mode) return;
-  appMode = mode;
-  document.getElementById('tab-freedrive').classList.toggle('active', mode === 'freedrive');
-  document.getElementById('tab-levels').classList.toggle('active', mode === 'levels');
-  document.getElementById('sidebar-teleop').style.display = mode === 'freedrive' ? 'flex' : 'none';
-  const ls = document.getElementById('levels-sidebar');
-  ls.style.display = mode === 'levels' ? 'flex' : 'none';
-
-  if (mode === 'levels') {
-    exitToSelect();
-    renderLevelsSidebar();
-  } else {
-    hideCards();
-    document.getElementById('level-hud').style.display = 'none';
-    document.getElementById('countdown-overlay').classList.remove('visible');
-    if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
-    lvl.phase = 'select'; lvl.id = null; lvl.style = null;
-  }
-  if (typeof relayout === 'function') relayout(); else resize();   // the 2D field and the 3D view (ui.js)
 }
 
 function renderLevelsSidebar() {
@@ -803,7 +831,7 @@ function renderLevelsSidebar() {
     for (const ld of LEVELS.filter(l => l.tier === tier)) {
       const unlocked = isLevelUnlocked(ld.id);
       const comp = completedLevels[ld.id];
-      const isActive = lvl.id === ld.id;
+      const isActive = lvl.kind === 'level' && lvl.id === ld.id;
       const cls = ['lvl-card', !unlocked ? 'locked' : '', isActive ? 'active-lvl' : ''].filter(Boolean).join(' ');
       const stars = comp ? comp.stars : [false, false, false];
       const starsHtml = stars.map(s => `<span class="lvl-star${s?' lit':''}">&#9733;</span>`).join('');
@@ -839,7 +867,8 @@ function renderPbRows() {
 }
 
 function renderLevelsHud() {
-  if (appMode !== 'levels' || lvl.phase !== 'attempt') return;
+  if (!isRunMode() || lvl.phase !== 'attempt') return;
+  if (lvl.kind === 'drill') { renderDrillHud(); return; }
   const def = getLevelDef();
   const timeLeft = def ? def.timeLimit - lvl.elapsed : 0;
   document.getElementById('hud-timer').textContent =

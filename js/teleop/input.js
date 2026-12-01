@@ -50,8 +50,9 @@ document.addEventListener('keydown', e => {
   // Typing in a field (the STL name, a slider's value) is not driving.
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' && e.target.type !== 'range' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-  // The ready card: Enter or Space begins the attempt; nothing else fires under it.
-  if (appMode === 'levels' && lvl.phase === 'ready') {
+  // The ready card (a level, the daily challenge or a drill): Enter or Space begins the
+  // attempt; nothing else fires under it.
+  if (isRunMode() && lvl.phase === 'ready') {
     if (e.code === 'Escape') { exitToSelect(); return; }
     const onOtherButton = tag === 'BUTTON' && e.target.id !== 'ready-begin';   // e.g. "Levels" on the card
     if (!onOtherButton && (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter')) { e.preventDefault(); beginAttempt(); return; }
@@ -74,8 +75,9 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyV' && typeof toggleViewMode === 'function') toggleViewMode();
     if (e.code === 'KeyC' && typeof cycleCameraMode === 'function') cycleCameraMode();
   }
-  if (e.code === 'KeyL') switchMode(appMode === 'freedrive' ? 'levels' : 'freedrive');
-  if (e.code === 'Escape' && appMode === 'levels') {
+  if (e.code === 'KeyL') switchMode(appMode === 'levels' ? 'freedrive' : 'levels');
+  // Esc leaves a run for its list (levels or drills), and the list for Free Drive.
+  if (e.code === 'Escape' && isRunMode()) {
     if (lvl.phase !== 'select') exitToSelect(); else switchMode('freedrive');
   }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();

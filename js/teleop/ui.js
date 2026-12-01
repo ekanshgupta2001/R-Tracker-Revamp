@@ -40,12 +40,13 @@ function loop(ts) {
 
   if (appMode === 'freedrive') tickTimer(ts);
 
-  const robotFrozen = appMode === 'levels' && (lvl.phase === 'countdown' || lvl.phase === 'ready');
+  // a run (level, daily, drill) holds the robot on its start until GO
+  const robotFrozen = isRunMode() && (lvl.phase === 'countdown' || lvl.phase === 'ready');
   const prevBotX = bot.x, prevBotY = bot.y;
   if (!robotFrozen) updateBot(dt);
   updateMetrics(dt, prevBotX, prevBotY);
 
-  if (appMode === 'levels') updateLevel(dt);
+  if (isRunMode()) updateLevel(dt);
   renderMiniStats();
 
   drawField();

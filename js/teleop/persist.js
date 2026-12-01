@@ -91,6 +91,34 @@ function recordTrace(levelId, trace) {
   return true;
 }
 
+// ── Drills (driver.drills, schema 7) ───────────────────────────────────────
+// Practice only: a drill result is appended here and nowhere else — never to
+// driver.runs, driver.levels, the stars, the unlocks or the rating.
+function recordDrillResult(drillId, score, metrics) {
+  var entry = { drillId: drillId, score: score, metrics: metrics, sessionId: _rtSessionId, timestamp: Date.now() };
+  RTStore.update(function (s) {
+    if (!Array.isArray(s.driver.drills)) s.driver.drills = [];
+    s.driver.drills.push(entry);
+    var cap = RTSchema.LIMITS.drills;
+    if (s.driver.drills.length > cap) s.driver.drills.splice(0, s.driver.drills.length - cap);
+  });
+  return entry;
+}
+
+// { best, runs } for one drill: best over the results driven at the default physics
+// (null before there is one), runs over all of them.
+function drillStats(drillId) {
+  var best = null, runs = 0;
+  (RTStore.get().driver.drills || []).forEach(function (d) {
+    if (!d || d.drillId !== drillId) return;
+    runs++;
+    if (d.metrics && d.metrics.defaultPhysics === false) return;
+    if (best === null || d.score > best) best = d.score;
+  });
+  return { best: best, runs: runs };
+}
+function drillBest(drillId) { return drillStats(drillId).best; }
+
 // Write the current rating + style diagnostics + cumulative practice time + this
 // session's summary. The rating comes from the stored runs (js/driver-rating.js);
 // the style numbers are only written when this session had enough time at speed,

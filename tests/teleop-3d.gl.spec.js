@@ -162,6 +162,28 @@ test.describe('3D view (WebGL)', () => {
     await page.waitForFunction(() => RT3D.stats().overlay === null);
   });
 
+  test('a drill draws its lanes or its target in 3D, with no pace ghost', async ({ page }) => {
+    await open3D(page);
+    await page.evaluate(() => { switchMode('drills'); startDrill('heading-hold'); });
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().overlay.level === 'heading-hold');
+    let s = await stats(page);
+    expect(s.overlay.checkpoints).toBe(3);
+    expect(s.overlay.states).toEqual(['done', 'target', 'pending']);
+    await page.evaluate(() => { exitToSelect(); startDrill('reaction'); beginAttempt(); });
+    await page.waitForFunction(() => lvl.phase === 'attempt' && RT3D.stats().overlay && RT3D.stats().overlay.level === 'reaction', null, { timeout: 10000 });
+    s = await stats(page);
+    expect(s.overlay.checkpoints).toBe(1);
+    expect(s.overlay.states).toEqual(['target']);
+    expect(s.overlay.ghost).toBe(false);
+    expect(s.overlay.pbGhost).toBe(false);
+    // the next target rebuilds it
+    await page.evaluate(() => { const d = lvl.drill, sp = DRILLS.reaction.spots[d.order[0]]; bot.x = sp.x; bot.y = sp.y; });
+    await page.waitForFunction(() => lvl.drill.i === 1);
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().overlay.states.join() === 'target');
+    await page.evaluate(() => exitToSelect());
+    await page.waitForFunction(() => RT3D.stats().overlay === null);
+  });
+
   test('a theme change re-colours materials, lights, fog and background', async ({ page }) => {
     await open3D(page);
     const before = (await stats(page)).colours;

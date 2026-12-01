@@ -82,7 +82,8 @@ canvas {
 
 /* ── Right column (one glass sheet) ──────────────────────────────────────── */
 #sidebar-teleop,
-#levels-sidebar {
+#levels-sidebar,
+#drills-sidebar {
   width: 280px;
   display: flex;
   flex-direction: column;
@@ -98,7 +99,7 @@ canvas {
   border-radius: var(--radius);
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow-sm);
 }
-#levels-sidebar { display: none; gap: 0; }
+#levels-sidebar, #drills-sidebar { display: none; gap: 0; }
 
 /* ── Panel (flat inside the sheet) ───────────────────────────────────────── */
 .panel {
@@ -351,11 +352,13 @@ input[type=range] {
 .panel-handle .ph-lbl { display: none; }
 #app.panel-collapsed .panel-handle .rt-icon { transform: rotate(180deg); }
 #app.panel-collapsed #sidebar-teleop,
-#app.panel-collapsed #levels-sidebar { display: none !important; }
+#app.panel-collapsed #levels-sidebar,
+#app.panel-collapsed #drills-sidebar { display: none !important; }
 @media (pointer: coarse) { .panel-handle { width: 26px; height: 88px; } }
 @media (prefers-reduced-motion: no-preference) {
   #app.panel-opening #sidebar-teleop,
-  #app.panel-opening #levels-sidebar { animation: panelIn 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  #app.panel-opening #levels-sidebar,
+  #app.panel-opening #drills-sidebar { animation: panelIn 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }
 @keyframes panelIn { from { opacity: 0; transform: translateX(12px); } }
 
@@ -614,7 +617,26 @@ input[type=range] {
 .lvl-lock-icon { width: 13px; height: 13px; color: var(--text-faint); flex: none; }
 .lvl-lock-icon svg { width: 100%; height: 100%; display: block; }
 
+/* ── Drills panel (js/teleop/drills.js) ──────────────────────────────────── */
+.drill-note { font-size: 11px; color: var(--text-muted); line-height: 1.5; padding: 0 6px 8px; }
+.drill-card .drill-icon { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.drill-card .drill-icon svg { width: 17px; height: 17px; display: block; }
+.drill-best { display: block; font-size: 10.5px; color: var(--gold-text); font-weight: 600; margin-top: 3px; }
+.drill-seed {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 8px 0 4px; padding: 8px 10px;
+  background: var(--glass-inset); border: 1px solid var(--glass-border); border-radius: 9px;
+  font-size: 11.5px; color: var(--text-secondary);
+}
+.drill-seed label { font-weight: 600; color: var(--text); }
+.drill-seed input { width: 72px; padding: 4px 6px; font: inherit; font-variant-numeric: tabular-nums; }
+.drill-seed .btn { margin-left: auto; }
+#result-card.drill { border-top-color: var(--gold); }
+#result-card.drill .rc-medal { color: var(--gold-text); width: 36px; height: 36px; }
+#result-card [hidden] { display: none; }
+
 /* ── Attempt Panel ───────────────────────────────────────────────────────── */
+#drill-attempt,
 #attempt-panel {
   background: var(--glass-inset);
   border: 1px solid var(--glass-border);
@@ -634,6 +656,8 @@ input[type=range] {
 .ap-btns  { margin-top: 7px; display: flex; gap: 6px; }
 .ap-btns .btn { flex: 1; }
 #attempt-panel [hidden] { display: none; }
+#drill-attempt { display: flex; }
+#drill-attempt[hidden] { display: none; }
 /* The best-run ghost toggle: a swatch of the ghost's own colour, then On / Off. */
 .ghost-toggle { width: 100%; justify-content: flex-start; margin-top: 4px; }
 .ghost-toggle .gt-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--sim-ghost-pb); border: 1px solid var(--glass-border-strong); flex: none; }
@@ -1125,7 +1149,7 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
   #stick-l { grid-area: stl; align-self: center; margin: 0 8px 18px 0; }
   #stick-r { grid-area: str; align-self: center; margin: 0 0 18px 8px; }
   .panel-handle { grid-area: handle; margin-left: 12px; }
-  #sidebar-teleop, #levels-sidebar { grid-area: sheet; min-height: 0; }
+  #sidebar-teleop, #levels-sidebar, #drills-sidebar { grid-area: sheet; min-height: 0; }
 
   #app.panel-collapsed {
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -1234,7 +1258,7 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
   #ctrl-bar::-webkit-scrollbar { display: none; }
   #ctrl-bar > * { flex-shrink: 0; }
   #mini-stats { display: none; }
-  #sidebar-teleop, #levels-sidebar {
+  #sidebar-teleop, #levels-sidebar, #drills-sidebar {
     grid-area: sheet;
     width: auto;
     min-height: 0;
@@ -1257,7 +1281,8 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
   #app.panel-collapsed .panel-handle .rt-icon { transform: rotate(-90deg); }
   @media (prefers-reduced-motion: no-preference) {
     #app.panel-opening #sidebar-teleop,
-    #app.panel-opening #levels-sidebar { animation-name: panelUp; }
+    #app.panel-opening #levels-sidebar,
+    #app.panel-opening #drills-sidebar { animation-name: panelUp; }
   }
 }
 @keyframes panelUp { from { opacity: 0; transform: translateY(12px); } }
@@ -1268,7 +1293,7 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
 @media (max-height: 500px) and (orientation: landscape) {
   #app { row-gap: 6px; padding: 8px 8px 8px calc(8px + env(safe-area-inset-left)); }
   #app.panel-collapsed { padding-left: calc(60px + env(safe-area-inset-left)); }
-  #sidebar-teleop, #levels-sidebar { width: 240px; padding: 8px; }
+  #sidebar-teleop, #levels-sidebar, #drills-sidebar { width: 240px; padding: 8px; }
   #mini-stats { display: none; }
   #ctrl-bar {
     flex-wrap: nowrap;
@@ -1291,6 +1316,10 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
   .stick { width: 88px; height: 88px; }
   .stick.stick-x { width: 116px; height: 52px; }
   .stick-knob { width: 40px; height: 40px; }
+}
+/* Three mode tabs must clear the hamburger's corner on a phone (sidebar.css). */
+@media (max-width: 600px) {
+  .mode-tab { padding: 6px 12px; }
 }
 @media (max-width: 400px) and (orientation: portrait) {
   .stick { width: 96px; height: 96px; }

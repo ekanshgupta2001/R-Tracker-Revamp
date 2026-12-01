@@ -136,3 +136,109 @@ test('medal targets: the ready card lists all three with the accuracy each needs
   await expect(hm.nth(1)).toHaveClass(/\bgone\b/);
   expect(errors).toEqual([]);
 });
+
+// Put the robot somewhere, stopped (a perfect driver, scripted).
+async function place(page, x, y, hdg) {
+  await page.evaluate(([x, y, hdg]) => {
+    bot.x = x; bot.y = y; if (hdg !== null) bot.hdg = hdg;
+    bot.vx = bot.vy = bot.actualVx = bot.actualVy = bot.actualOmega = bot.vFwd = bot.vStr = 0;
+    inputBuffer.length = 0;
+  }, [x, y, hdg === undefined ? null : hdg]);
+}
+async function beginDrill(page, n) {
+  await page.locator('#drill-list .drill-card').nth(n).click();
+  await expect(page.locator('#ready-card')).toBeVisible();
+  await expect(page.locator('#ready-level')).toHaveText('Drill · practice, never rated');
+  await expect(page.locator('#ready-medals')).toBeHidden();
+  await expect(page.locator('#ready-list-btn')).toHaveText('Drills');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.kind === 'drill', null, { timeout: 10000 });
+}
+
+test('drills: each one starts, completes with scripted input and stores a result, never a run, a star or a rating', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors = [];
+  await openTeleop(page, errors);
+  const before = await readState(page);
+  await page.click('#tab-drills');
+  await expect(page.locator('#tab-drills')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#drills-sidebar')).toBeVisible();
+  await expect(page.locator('#levels-sidebar')).toBeHidden();
+  await expect(page.locator('#drill-list .drill-card')).toHaveCount(3);
+  await expect(page.locator('#drill-list')).toContainText('No result yet');
+
+  // Precision park: stop in each box at its heading
+  await beginDrill(page, 0);
+  await expect(page.locator('#hud-cp')).toHaveText('Round 1/3');
+  for (let r = 0; r < 3; r++) {
+    const b = await page.evaluate(() => parkBox(DRILLS['precision-park'], lvl.drill));
+    await place(page, b.x + 0.05, b.y - 0.03, b.h + 2);
+    await page.waitForFunction(n => lvl.phase === 'result' || lvl.drill.round > n, r, { timeout: 5000 });
+  }
+  await page.waitForFunction(() => lvl.phase === 'result');
+  await expect(page.locator('#rc-title')).toHaveText(/^Score \d+$/);
+  await expect(page.locator('#rc-stats')).toContainText('Parked 3/3');
+  await expect(page.locator('#rc-delta')).toHaveText('Practice: drills never change your rating, stars or unlocks.');
+  await expect(page.locator('#rc-stars')).toBeHidden();
+  await expect(page.locator('#rc-next-btn')).toBeHidden();
+  await page.locator('#result-card button', { hasText: 'Drills' }).click();
+
+  // Heading hold: strafe right along the first lane (D), turn to face east, strafe up the second (W)
+  await beginDrill(page, 1);
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => lvl.drill.leg === 1, null, { timeout: 8000 });
+  await page.keyboard.up('KeyD');
+  await place(page, 4, -4.25, 90);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => lvl.phase === 'result', null, { timeout: 8000 });
+  await page.keyboard.up('KeyW');
+  await expect(page.locator('#rc-stats')).toContainText('Heading within ±5°');
+  await page.locator('#result-card button', { hasText: 'Drills' }).click();
+
+  // Reaction: for each target, push the stick toward it (the raw input is the reaction), then arrive
+  await page.fill('#drill-seed-input', '4821');
+  await page.locator('#drill-seed-input').press('Tab');
+  await beginDrill(page, 2);
+  expect(await page.evaluate(() => lvl.drill.seed)).toBe(4821);    // the seed typed in the panel
+  const order = await page.evaluate(() => lvl.drill.order.slice());
+  expect(order).toEqual(await page.evaluate(() => reactionOrder(4821, DRILLS.reaction)));
+  for (let i = 0; i < 6; i++) {
+    const t = await page.evaluate(() => { const d = lvl.drill, sp = DRILLS.reaction.spots[d.order[d.i]]; return { x: sp.x, y: sp.y }; });
+    const key = Math.abs(t.x - (await page.evaluate(() => bot.x))) > Math.abs(t.y - (await page.evaluate(() => bot.y)))
+      ? (t.x > await page.evaluate(() => bot.x) ? 'KeyD' : 'KeyA') : (t.y > await page.evaluate(() => bot.y) ? 'KeyW' : 'KeyS');
+    await page.keyboard.down(key);
+    await page.waitForFunction(() => lvl.drill.reactAt >= 0, null, { timeout: 3000 });
+    await page.keyboard.up(key);
+    await place(page, t.x, t.y);
+    await page.waitForFunction(n => lvl.phase === 'result' || lvl.drill.i > n, i, { timeout: 5000 });
+  }
+  await expect(page.locator('#rc-stats')).toContainText('Reached 6/6');
+  await expect(page.locator('#rc-stats')).toContainText('Seed 4821');
+
+  const s = await readState(page);
+  expect(s.driver.drills.map(d => d.drillId)).toEqual(['precision-park', 'heading-hold', 'reaction']);
+  for (const d of s.driver.drills) {
+    expect(S.isDrillResult(d), JSON.stringify(d)).toBe(true);
+    expect(d.metrics.defaultPhysics).toBe(true);
+    expect(d.sessionId).toMatch(/^s_/);
+  }
+  expect(s.driver.drills[2].metrics.seed).toBe(4821);
+  expect(s.driver.drills[2].metrics.reactMs).not.toBeNull();
+  expect(s.driver.drills[0].metrics.rounds).toBe(3);
+  expect(s.driver.drills[1].metrics.completed).toBe(true);
+  // practice never touches the rated record
+  expect(s.driver.runs).toEqual(before.driver.runs);
+  expect(s.driver.levels).toEqual(before.driver.levels);
+  expect(s.driver.stats.overallRating).toBe(before.driver.stats.overallRating);
+  expect(await page.evaluate(() => Object.keys(completedLevels).length)).toBe(0);
+  await page.locator('#result-card button', { hasText: 'Drills' }).click();
+  await expect(page.locator('#drill-list .drill-card').first()).toContainText(/Best \d+ · 1 run/);
+  // Esc on the list goes back to Free Drive; L toggles Free Drive and Levels
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => appMode)).toBe('freedrive');
+  await page.keyboard.press('KeyL');
+  expect(await page.evaluate(() => appMode)).toBe('levels');
+  await page.keyboard.press('KeyL');
+  expect(await page.evaluate(() => appMode)).toBe('freedrive');
+  expect(errors).toEqual([]);
+});

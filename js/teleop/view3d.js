@@ -426,29 +426,31 @@
   }
 
   // ── Level overlay ────────────────────────────────────────────────────────
-  // Reads levels.js state only (appMode, lvl, getLevelDef, posAtT, ghostHeadingAtT,
-  // pbGhostPose — the personal-best ghost's pose this frame, or null).
+  // Reads levels.js / drills.js state only (isRunMode, lvl, getLevelDef, drillOverlayDef,
+  // posAtT, ghostHeadingAtT, pbGhostPose — the personal-best ghost's pose this frame, or
+  // null). A definition's overlayKey (the daily variant, a drill's round or target) or
+  // its level id names the overlay; a new name rebuilds it.
   function updateOverlay(now) {
-    var on = typeof appMode !== 'undefined' && appMode === 'levels' && typeof lvl !== 'undefined' &&
+    var on = typeof isRunMode === 'function' && isRunMode() && typeof lvl !== 'undefined' &&
              lvl.phase !== 'select' && lvl.id !== null && typeof getLevelDef === 'function';
-    var def = on ? getLevelDef() : null;
-    var key = def ? String(def.id) : '';
+    var def = on ? (getLevelDef() || (typeof drillOverlayDef === 'function' ? drillOverlayDef() : null)) : null;
+    var key = def ? String(def.overlayKey || def.id) : '';
     if (key !== overlayKey) {
       if (overlay) { scene.remove(overlay.group); overlay.dispose(); overlay = null; }
       overlayKey = key;
       if (def) {
-        var tol = typeof LVL_ACC_TOL === 'number' ? LVL_ACC_TOL : undefined;
-        var cpr = typeof LVL_CP_RADIUS === 'number' ? LVL_CP_RADIUS : undefined;
+        var tol = def.tol !== undefined ? def.tol : typeof LVL_ACC_TOL === 'number' ? LVL_ACC_TOL : undefined;
+        var cpr = def.cpRadius !== undefined ? def.cpRadius : typeof LVL_CP_RADIUS === 'number' ? LVL_CP_RADIUS : undefined;
         overlay = FM.buildLevelOverlay(THREE, palette, FM.levelOverlaySpec(def, tol, cpr));
         scene.add(overlay.group);
       }
     }
     if (!overlay) return;
-    overlay.setProgress(lvl.nextCp);
+    overlay.setProgress(def.progress !== undefined ? def.progress : lvl.nextCp);
     overlay.pulse(now / 1000);
     var robotPose = { x: bot.x * FT, z: -bot.y * FT, hdg: bot.hdg };
     var chase = camMode === 'chase' && !window.RT_3D_CAMERA_OVERRIDE;
-    if (lvl.phase === 'attempt' && typeof posAtT === 'function') {
+    if (lvl.phase === 'attempt' && !def.drill && typeof posAtT === 'function') {
       var gp = posAtT(def.path, lvl.ghostT);
       var gh = typeof ghostHeadingAtT === 'function' ? ghostHeadingAtT(def.path, lvl.ghostT) : 0;
       var g = { x: gp.x * FT, z: -gp.y * FT, hdg: gh };
