@@ -109,6 +109,43 @@
   --code-border: rgba(255, 255, 255, 0.14);
   --code-text: #eef3fb;
 
+  /* TeleOp 3D view (js/teleop/view3d.js reads these with getComputedStyle and re-applies
+     them on rt-themechange; js/teleop/field-models.js maps each material role to one).
+     The game elements take the colours the field image shows; its background is --bg. */
+  --sim-light-key: #fff4e4;
+  --sim-light-sky: #e4edf7;
+  --sim-light-ground: #6b6f76;
+  --sim-light-ambient: #ffffff;
+  --sim-field: #ffffff;
+  --sim-wall: rgba(214, 230, 246, 0.16);
+  --sim-wall-frame: #aab3be;
+  --sim-post: #8d97a4;
+  --sim-hive: #8c8c8c;
+  --sim-hive-accent: #ffcd51;
+  --sim-hive-cell-red: #e8262c;
+  --sim-hive-cell-blue: #2532e0;
+  --sim-hive-cell-inner: #c7c7c7;
+  --sim-flower: #ffd15b;
+  --sim-flower-centre: #1c160c;
+  --sim-chassis: #b9c0c9;
+  --sim-plate: #3b4049;
+  --sim-wheel: #5c6470;
+  --sim-roller: #24272c;
+  --sim-hub: #2d3138;
+  --sim-battery: #1e2228;
+  --sim-alliance-red: #d6262e;
+  --sim-alliance-blue: #2756d8;
+  --sim-stl: #6c7480;
+  --sim-path: rgba(255, 255, 255, 0.78);
+  --sim-corridor: rgba(255, 255, 255, 0.15);
+  --sim-checkpoint: rgba(255, 255, 255, 0.5);
+  --sim-checkpoint-target: rgba(232, 176, 75, 0.92);
+  --sim-checkpoint-done: rgba(63, 191, 106, 0.85);
+  --sim-ghost: rgba(74, 158, 255, 0.34);
+  --sim-ghost-pb: rgba(232, 176, 75, 0.38);
+  --sim-split-ahead: #1f8a4c;
+  --sim-split-behind: #b8323c;
+
   /* aliases kept from v1 names (a few page rules and scripts still read them) */
   --burgundy-accent: var(--gold);
   --burgundy-accent-hover: var(--gold-hover);
@@ -187,6 +224,42 @@ html:not(.light) {
   --chart-bar-muted: rgba(255, 255, 255, 0.12);
 
   --code-bg: rgba(5, 14, 34, 0.7);
+
+  /* TeleOp 3D view: a slightly cooler, dimmer light by night; the game elements keep
+     the field image's colours */
+  --sim-light-key: #f1f3f8;
+  --sim-light-sky: #c8d5ea;
+  --sim-light-ground: #444b58;
+  --sim-light-ambient: #e3e9f4;
+  --sim-field: #f2f4f8;
+  --sim-wall: rgba(196, 218, 242, 0.14);
+  --sim-wall-frame: #9ea8b5;
+  --sim-post: #85909e;
+  --sim-hive: #8c8c8c;
+  --sim-hive-accent: #ffcd51;
+  --sim-hive-cell-red: #e8262c;
+  --sim-hive-cell-blue: #2f3ce6;
+  --sim-hive-cell-inner: #c2c4c8;
+  --sim-flower: #ffd15b;
+  --sim-flower-centre: #1c160c;
+  --sim-chassis: #b9c0c9;
+  --sim-plate: #3b4049;
+  --sim-wheel: #5c6470;
+  --sim-roller: #24272c;
+  --sim-hub: #2d3138;
+  --sim-battery: #1e2228;
+  --sim-alliance-red: #df3038;
+  --sim-alliance-blue: #3a68e8;
+  --sim-stl: #737b87;
+  --sim-path: rgba(255, 255, 255, 0.82);
+  --sim-corridor: rgba(255, 255, 255, 0.13);
+  --sim-checkpoint: rgba(255, 255, 255, 0.5);
+  --sim-checkpoint-target: rgba(240, 189, 98, 0.92);
+  --sim-checkpoint-done: rgba(90, 208, 127, 0.85);
+  --sim-ghost: rgba(124, 180, 245, 0.34);
+  --sim-ghost-pb: rgba(243, 196, 92, 0.38);
+  --sim-split-ahead: #5ad07f;
+  --sim-split-behind: #f87171;
 }
 
 /* ── Body ────────────────────────────────────────────────────────────────── */
