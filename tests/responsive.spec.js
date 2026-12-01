@@ -260,7 +260,16 @@ test('Path Planner: a pointer drag moves a waypoint', async ({ page }) => {
   await page.goto('/pages/pathplanner.html', { waitUntil: 'load' });
   await page.waitForFunction(() => typeof addWaypoint === 'function' && typeof cvsSz === 'number');
   await page.evaluate(() => { addWaypoint(72, 72); });
-  const box = await page.locator('#fieldCanvas').boundingBox();
+  // The page's entry motion and first layout can still be moving the canvas right after load;
+  // a box read then puts the press beside the waypoint. Wait until it holds still.
+  let box = await page.locator('#fieldCanvas').boundingBox();
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(50);
+    const next = await page.locator('#fieldCanvas').boundingBox();
+    const still = ['x', 'y', 'width', 'height'].every(k => Math.abs(next[k] - box[k]) < 0.5);
+    box = next;
+    if (still) break;
+  }
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.down();
