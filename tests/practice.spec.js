@@ -338,3 +338,88 @@ test('daily challenge: the same on every reload for a fixed date, different on a
   expect(other.errors).toEqual([]);
   await other.context.close();
 });
+
+test('the coach report ends with one linked next step that opens the drill; #drill-, #level- and #daily hashes open their mode', async ({ page }) => {
+  const errors = [];
+  await openTeleop(page, errors);
+  // rated runs well inside par on levels 1–2, and a session whose heading wanders at speed
+  await page.evaluate(() => {
+    const phys = { ...RT_LEVEL_TABLE.DEFAULT_PHYSICS };
+    RTStore.update(s => {
+      [1, 2].forEach((id, i) => s.driver.runs.push({ levelId: id, sessionId: 's_seed', completed: true, timeMs: Math.round(RT_LEVEL_TABLE.get(id).parTimeMs * 0.75), pathAccuracy: 100, collisions: 0, atSpeedFraction: 0.8, styleMetrics: {}, physics: phys, rated: true, timestamp: Date.now() - 1000 + i }));
+    });
+    completedLevels[1] = { stars: [true, true, true], time: 1, accuracy: 1 };
+    driverMetrics.totalInputs = 50;
+    driverMetrics.style = Object.assign(newStyleAcc(), { movingMs: 10000, atSpeedMs: 8000, stabW: 100, stabGood: 40, jerkW: 100, jerkSum: 2, heavyW: 0 });
+  });
+  await page.evaluate(() => openDriverReport());
+  await page.click('#tab-coach');
+  const link = page.locator('#coach-next');
+  await expect(link).toHaveAttribute('href', '#drill-heading-hold');
+  await expect(link).toContainText('Next: the Heading hold drill');
+  await expect(link).toContainText('stability 40%');
+  expect(await page.locator('#an-coach-panel .coach-next').count(), 'one suggestion').toBe(1);
+  // the next step is shown, never stored
+  const stored = (await readState(page)).driver.coachReports.slice(-1)[0];
+  expect(stored && 'nextStep' in stored).toBe(false);
+  await link.click();
+  await expect(page.locator('#analytics-backdrop')).not.toHaveClass(/open/);
+  await page.waitForFunction(() => appMode === 'drills' && lvl.kind === 'drill' && lvl.id === 'heading-hold' && lvl.phase === 'ready');
+  await expect(page.locator('#ready-title')).toHaveText('Heading hold');
+  await expect(page.locator('#ready-begin')).toBeFocused();
+  expect(await page.evaluate(() => location.hash)).toBe('');
+
+  // the other hashes, on load and on hashchange
+  await page.evaluate(() => { location.hash = '#daily'; });
+  await page.waitForFunction(() => appMode === 'levels' && lvl.kind === 'daily' && lvl.phase === 'ready');
+  await page.evaluate(() => { location.hash = '#level-2'; });
+  await page.waitForFunction(() => appMode === 'levels' && lvl.kind === 'level' && lvl.id === 2);
+  await page.evaluate(() => { location.hash = '#drill-reaction'; });
+  await page.waitForFunction(() => appMode === 'drills' && lvl.id === 'reaction');
+  await page.evaluate(() => { location.hash = '#drill-nonsense'; });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => [appMode, lvl.id, location.hash])).toEqual(['drills', 'reaction', '']);
+  // arriving with a hash (rt-nav: an in-app hop, so the unsaved-progress prompt stays quiet)
+  const hop = async url => { await page.evaluate(() => sessionStorage.setItem('rt-nav', '1')); await page.goto(url, { waitUntil: 'load' }); };
+  await hop('/');
+  await hop('/pages/teleop.html#drill-precision-park');
+  await page.waitForFunction(() => typeof lvl !== 'undefined' && lvl.id === 'precision-park' && lvl.phase === 'ready');
+  expect(await page.evaluate(() => [appMode, location.hash])).toEqual(['drills', '']);
+  await hop('/');
+  await hop('/pages/teleop.html#daily');
+  await page.waitForFunction(() => typeof lvl !== 'undefined' && lvl.kind === 'daily' && lvl.phase === 'ready');
+  expect(errors).toEqual([]);
+});
+
+test('export → clear → import restores the personal-best traces, drill results and daily days', async ({ page }) => {
+  const errors = [];
+  await openTeleop(page, errors);
+  await page.evaluate(() => {
+    RTStore.update(s => {
+      s.driver.traces['1'] = { v: 1, ms: 1650, rs: 18, q: [-80, -80, 0, 0, 7, 0, 0, 7, 1], cp: [1650], at: Date.now() };
+      s.driver.traces['4'] = { v: 1, ms: 9100, rs: 20, q: [-80, -80, 0, 0, 9, -3], cp: [2500, 4800, 7000, 9100], at: Date.now() - 5 };
+      s.driver.drills.push({ drillId: 'reaction', score: 71, metrics: { seed: 4821, reached: 6, targets: 6, reachMs: 1900, reactMs: 310, collisions: 0, defaultPhysics: true }, sessionId: 's_x', timestamp: Date.now() });
+      s.driver.daily.push({ date: '2026-12-01', levelId: 7, variant: { xf: 'rot180', startHdg: 90 }, attempts: 3, best: { timeMs: 8400, pathAccuracy: 93, collisions: 0 }, lastPlayed: Date.now() });
+    });
+  });
+  const before = await readState(page);
+  await openSidebar(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#sb-export-btn')]);
+  const text = fs.readFileSync(await dl.path(), 'utf8');
+  const file = JSON.parse(text);
+  expect(file.schemaVersion).toBe(S.SCHEMA_VERSION);
+  expect(file.driver.traces).toEqual(before.driver.traces);
+  await page.evaluate(() => RTStore.clear());
+  const cleared = await readState(page);
+  expect([Object.keys(cleared.driver.traces).length, cleared.driver.drills.length, cleared.driver.daily.length]).toEqual([0, 0, 0]);
+  const reloaded = page.waitForEvent('load');
+  await page.setInputFiles('#sb-import-file', { name: dl.suggestedFilename(), mimeType: 'application/json', buffer: Buffer.from(text) });
+  await reloaded;
+  await page.waitForFunction(() => window.RTStore && RTStore.ready && RTStore.get().driver.drills.length === 1);
+  const after = await readState(page);
+  for (const k of ['traces', 'drills', 'daily']) expect(after.driver[k], k).toEqual(before.driver[k]);
+  // and the page uses them: the level 1 ghost is back
+  await page.evaluate(() => { switchMode('levels'); startLevel(1); });
+  await expect(page.locator('#ready-pb')).toHaveText('Your best: 1.65s. Its ghost drives with you.');
+  expect(errors).toEqual([]);
+});

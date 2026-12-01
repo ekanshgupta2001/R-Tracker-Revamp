@@ -236,6 +236,7 @@ function saveCoachReport(report) {
         sessionMs: Math.round(performance.now() - driverMetrics.sessionStart)
       }
     });
+    delete entry.nextStep;              // the linked next step is shown on the page, not kept
     s.driver.coachReports.push(entry);
     var cap = RTSchema.LIMITS.coachReports;
     if (s.driver.coachReports.length > cap) s.driver.coachReports.splice(0, s.driver.coachReports.length - cap);

@@ -97,18 +97,36 @@ requestAnimationFrame(loop);
 
 hydrateCompletedLevels();
 
-// Home's "Continue Level N" links here as teleop.html#level-N (a hash, so nothing
-// about it is ever sent to the server): open that level if it is unlocked, then
-// drop the hash so a reload does not restart it.
-(function openLevelFromHash() {
-  var m = /^#level-(\d{1,2})$/.exec(window.location.hash || '');
-  if (!m) return;
-  var id = parseInt(m[1], 10);
+// Links into TeleOp are hashes, so nothing about them is ever sent to the server:
+//   #level-N     Home's "Continue Level N" and the coach: that level, if it is unlocked
+//   #drill-<id>  the coach's next step: that drill (js/teleop/drills.js)
+//   #daily       today's challenge (js/teleop/daily.js)
+// Each opens its mode with the ready card showing, then the hash is dropped so a reload
+// does not restart it. Read on load and on hashchange (a link inside the page, e.g. the
+// Driver Report's next step, which closes the report first).
+function openFromHash() {
+  var h = window.location.hash || '';
+  var lv = /^#level-(\d{1,2})$/.exec(h), dr = /^#drill-([a-z-]{1,30})$/.exec(h);
+  if (!lv && !dr && h !== '#daily') return;
   try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
-  if (!LEVELS.some(function (l) { return l.id === id; }) || !isLevelUnlocked(id)) return;
-  switchMode('levels');
-  startLevel(id);                                  // the ready card first (levels.js)
-})();
+  var report = document.getElementById('analytics-backdrop');
+  if (report && report.classList.contains('open')) closeDriverReport();
+  if (lv) {
+    var id = parseInt(lv[1], 10);
+    if (!LEVELS.some(function (l) { return l.id === id; }) || !isLevelUnlocked(id)) return;
+    switchMode('levels');
+    startLevel(id);                                  // the ready card first (levels.js)
+  } else if (dr) {
+    if (!drillDef(dr[1])) return;
+    switchMode('drills');
+    startDrill(dr[1]);
+  } else {
+    switchMode('levels');
+    startDaily();
+  }
+}
+openFromHash();
+window.addEventListener('hashchange', openFromHash);
 
 // Toggle buttons tell assistive tech their state: aria-pressed mirrors .active
 // wherever a script flips it (setDrive, setMode, setViewMode, setCameraMode,
