@@ -73,7 +73,8 @@ test.describe('3D view (WebGL)', () => {
     expect((await stats(page)).camera).toBe('chase');
     await page.keyboard.press('KeyC');
     await pressed('driver');
-    await page.waitForFunction(() => RT3D.stats().cameraPosition.z > 72, null, { timeout: 10000 });
+    // (the chase camera also stands behind the south wall at the spawn: wait for eye height)
+    await page.waitForFunction(() => RT3D.stats().cameraPosition.y > 55, null, { timeout: 10000 });
     s = await stats(page);
     expect(s.camera).toBe('driver');
     expect(s.cameraPosition.z, 'behind the south wall').toBeGreaterThan(72);
@@ -153,18 +154,51 @@ test.describe('3D view (WebGL)', () => {
     expect(after.bumper).toBe(token);
   });
 
-  test('the frame-time ladder steps down under RT_3D_SIM_SLOW_MS and drops detail', async ({ page }) => {
-    test.setTimeout(120000);
+  test('the frame-time ladder steps down while it helps, drops detail, and never stays on a tier that does not help', async ({ page }) => {
+    test.setTimeout(180000);
+    // simulated frame times from the moment 3D opens: each tier faster than the one above
+    await page.evaluate(() => { window.RT_3D_SIM_SLOW_MS = [60, 50, 40, 32, 26]; });
     await open3D(page);
-    expect((await stats(page)).tier).toBeLessThanOrEqual(4);
-    await page.evaluate(() => { window.RT_3D_SIM_SLOW_MS = 60; });
-    await page.waitForFunction(() => RT3D.stats().tier === 4, null, { timeout: 100000, polling: 500 });
-    const s = await stats(page);
+    await page.waitForFunction(() => RT3D.stats().tier === 4, null, { timeout: 120000, polling: 500 });
+    let s = await stats(page);
     expect(s.shadows).toBe('off');
     expect(s.rollers).toBe(false);
     expect(s.pixelRatio).toBe(0.75);
-    expect(s.ladder.changes.length).toBeGreaterThanOrEqual(1);
-    expect(s.ladder.changes.every(c => c.to === c.from + 1), 'only steps down').toBe(true);
+    expect(s.ladder.changes.map(c => c.from + '>' + c.to)).toEqual(['0>1', '1>2', '2>3', '3>4']);
+    // frames no tier speeds up: it tries the tiers below, then goes back to full detail and stays
+    await openTeleop(page);
+    await page.evaluate(() => { window.RT_3D_SIM_SLOW_MS = 60; });
+    await open3D(page);
+    await page.waitForFunction(() => { const c = RT3D.stats().ladder.changes; return c.length && c[c.length - 1].why === 'no-gain, back'; }, null, { timeout: 150000, polling: 500 });
+    s = await stats(page);
+    expect(s.tier).toBe(0);
+    expect(s.shadows).toBe('soft');
+  });
+
+  test('chase view: robot and next checkpoint in frame, forward-looking at the spawn, pace ghost never in between', async ({ page }) => {
+    await open3D(page);
+    await page.evaluate(() => setCameraMode('chase'));
+    // free drive, at the spawn by the south wall
+    await page.waitForFunction(() => RT3D.stats().cameraPosition.z > 72, null, { timeout: 10000 });
+    let s = await stats(page);
+    expect(s.cameraPosition.y, 'high enough to look over the wall').toBeGreaterThanOrEqual(36);
+    const inFrame = p => Math.abs(p.x) <= 0.9 && Math.abs(p.y) <= 0.9 && p.inFront;
+    expect(inFrame(s.projected.robot), JSON.stringify(s.projected.robot)).toBe(true);
+    expect(s.projected.robot.y, 'the robot sits in the lower half, the field ahead above it').toBeLessThan(0);
+    // a level: its first target 8 ft ahead
+    await page.evaluate(() => { switchMode('levels'); completedLevels[3] = { stars: [true, false, false], time: 1, accuracy: 1 }; startLevel(4); });
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().projected.nextCheckpoint);
+    await page.waitForTimeout(600);
+    s = await stats(page);
+    expect(inFrame(s.projected.robot), JSON.stringify(s.projected)).toBe(true);
+    expect(inFrame(s.projected.nextCheckpoint), JSON.stringify(s.projected)).toBe(true);
+    // during the attempt the ghost starts level with the robot: hidden in chase, shown in orbit
+    await page.evaluate(() => beginAttempt());
+    await page.waitForFunction(() => lvl.phase === 'attempt', null, { timeout: 10000 });
+    await page.waitForTimeout(300);
+    expect((await stats(page)).overlay.ghostOpacity).toBe(0);
+    await page.evaluate(() => setCameraMode('orbit'));
+    await page.waitForFunction(() => RT3D.stats().overlay.ghostOpacity > 0, null, { timeout: 10000 });
   });
 
   test('a lost WebGL context falls back to 2D and comes back on restore', async ({ page }) => {
@@ -265,6 +299,13 @@ test('capture: screenshots per camera and theme, a before set, and frame times',
         await page.screenshot({ path: path.join(OUT, file) });
         shots.push(file);
       }
+      // chase in the open: east of the HIVE, facing north (a test moves the robot; the view never does)
+      await page.evaluate(() => { bot.x = 3.6; bot.y = -2.5; bot.hdg = 0; setCameraMode('chase'); });
+      await page.waitForTimeout(1200);
+      const mid = `after-${theme}-${size.w}x${size.h}-chase-midfield.png`;
+      await page.screenshot({ path: path.join(OUT, mid) });
+      shots.push(mid);
+      await page.evaluate(() => { resetRobot(); setCameraMode('orbit'); });
       if (size.w === 1280) {
         // top-down, to compare the elements' footprints with the field image
         await page.evaluate(() => { window.RT_3D_CAMERA_OVERRIDE = { position: { x: 0, y: 1100, z: 0.01 }, target: { x: 0, y: 0, z: 0 }, fov: 7.6, noFog: true }; });
@@ -340,23 +381,32 @@ test('capture: screenshots per camera and theme, a before set, and frame times',
   await openTeleop(page);
   await open3D(page);
   const cdp = await context.newCDPSession(page);
-  const measure = n => page.evaluate(count => new Promise(res => {
+  // rAF intervals over `count` frames, and how many 3D frames were rendered in them
+  const rendered = () => page.evaluate(() => RT3D.stats().renderedFrames);
+  const measure = async n => ({ iv: await page.evaluate(count => new Promise(res => {
     const out = []; let last = 0;
     function f(ts) { if (last) out.push(ts - last); last = ts; if (out.length < count) requestAnimationFrame(f); else res(out); }
     requestAnimationFrame(f);
-  }), n);
+  }), n) });
   const pct = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.max(0, Math.ceil(p * s.length) - 1))]; };
+  // Each tier twice, in opposite orders (0→4, then 4→0), so drift and noise show up as a
+  // difference between the passes. Every rAF renders one 3D frame (checked: rendered/rAF).
   const rows = [];
   for (const rate of [1, 4]) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate });
-    for (let t = 0; t <= 4; t++) {
-      await page.evaluate(tier => { window.RT_3D_PIN_TIER = tier; }, t);
-      await page.waitForTimeout(800);
-      const iv = await measure(rate === 1 ? 90 : 45);
-      const s = await stats(page);
-      rows.push({ rate, tier: t, n: iv.length, p50: pct(iv, 0.5), p90: pct(iv, 0.9), pixelRatio: s.pixelRatio, shadows: s.shadows, rollers: s.rollers });
+    for (const order of [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]]) {
+      for (const t of order) {
+        await page.evaluate(tier => { window.RT_3D_PIN_TIER = tier; }, t);
+        await page.waitForTimeout(800);
+        const r0 = await rendered();
+        const { iv } = await measure(rate === 1 ? 90 : 45);
+        const r1 = await rendered();
+        const s = await stats(page);
+        rows.push({ rate, pass: order[0] === 0 ? 'a' : 'b', tier: t, n: iv.length, drawn: r1 - r0, p50: pct(iv, 0.5), p90: pct(iv, 0.9), pixelRatio: s.pixelRatio, shadows: s.shadows, rollers: s.rollers });
+      }
     }
   }
+  rows.sort((a, b) => a.rate - b.rate || a.tier - b.tier || (a.pass < b.pass ? -1 : 1));
   // the ladder left to itself under 4× throttling for 20 s, from tier 0
   await page.evaluate(() => { window.RT_3D_PIN_TIER = 0; });
   await page.waitForTimeout(800);
@@ -377,8 +427,11 @@ test('capture: screenshots per camera and theme, a before set, and frame times',
     'slows the page\'s main thread only; SwiftShader rasterises in the GPU process, which it does not slow.',
     'Device pixel ratio here is 1, so tiers 0 and 1 render the same pixels.',
     '',
-    'CPU   tier  pixelRatio  shadows  rollers   frames    p50 ms    p90 ms',
-    ...rows.map(r => `${(r.rate + '×').padEnd(5)} ${String(r.tier).padEnd(5)} ${String(r.pixelRatio).padEnd(11)} ${r.shadows.padEnd(8)} ${String(r.rollers).padEnd(8)} ${String(r.n).padStart(6)} ${f(r.p50)}   ${f(r.p90)}`),
+    'Intervals are between consecutive requestAnimationFrame callbacks; the app renders one 3D frame',
+    'in each (drawn = 3D frames rendered over the same span, which may differ by the ones in flight).',
+    '',
+    'CPU   tier  pass  pixelRatio  shadows  rollers   rAF  drawn    p50 ms    p90 ms',
+    ...rows.map(r => `${(r.rate + '×').padEnd(5)} ${String(r.tier).padEnd(5)} ${r.pass.padEnd(5)} ${String(r.pixelRatio).padEnd(11)} ${r.shadows.padEnd(8)} ${String(r.rollers).padEnd(8)} ${String(r.n).padStart(4)} ${String(r.drawn).padStart(6)} ${f(r.p50)}   ${f(r.p90)}`),
     '',
     'Ladder left to itself for 20 s at 4× throttling, starting from tier 0:',
     '  ended at tier ' + free.tier + '; changes: ' + (free.ladder.changes.length ? free.ladder.changes.map(c => c.from + '→' + c.to + ' (p90 ' + c.p90.toFixed(1) + ' ms)').join(', ') : 'none'),
