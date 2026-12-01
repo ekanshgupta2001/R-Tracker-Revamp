@@ -16,7 +16,11 @@
 // 5 = path-planner coordinates on Pedro's 141.5 in field (they were on 144 in);
 // 6 = graded theory answers carry checkedWith (the rubric version, e.g. 'rubric-3'),
 // check (the latest attempt's key ideas: { v, need, hits, missed, negated, flags }) and
-// bestCheck (the same, from the attempt that set bestScore).
+// bestCheck (the same, from the attempt that set bestScore);
+// 7 = TeleOp driver practice: driver.traces (the personal-best pose trace per level,
+// delta-quantised, js/teleop/ghost.js), driver.drills (drill results) and driver.daily
+// (the daily challenge's best per local date). Drills and daily runs are practice:
+// they never enter driver.runs, driver.levels, stars, unlocks or the rating.
 //
 // Import rule (every schema version): a phase marked 'verified' must carry its proof —
 // a passing code-check review from a known grader version (phase0: a passing quiz
@@ -28,7 +32,7 @@
 (function () {
   'use strict';
 
-  var SCHEMA_VERSION = 6;
+  var SCHEMA_VERSION = 7;
   var APP_VERSION = '2.1.0';
 
   var PHASE_IDS = [
@@ -54,8 +58,22 @@
     pathsMax: 50,
     strategiesMax: 50,
     levelCount: 12,
-    importMaxBytes: 4 * 1024 * 1024
+    importMaxBytes: 4 * 1024 * 1024,
+    // Driver practice (schema 7). A trace holds one pose every 100 ms of level time, so 300
+    // points cover 30 s (the longest time limit is 29 s); all traces together stay under
+    // traceBytes as JSON (the oldest `at` is evicted first).
+    tracePoints: 300,
+    traceBytes: 48 * 1024,
+    drills: 200,          // drill results (driver.drills), newest last
+    daily: 60             // daily-challenge days (driver.daily), newest last
   };
+
+  // Driver practice ids (schema 7): js/teleop/drills.js DRILLS and js/teleop/daily.js.
+  var DRILL_IDS = ['precision-park', 'heading-hold', 'reaction'];
+  var DAILY_TRANSFORMS = ['none', 'rot180', 'mirror-x', 'mirror-y'];
+  var DAILY_HEADINGS = [0, 90, 180, -90];
+  var TRACE_POS_MAX = 120;   // |x|, |y| in 0.05 ft steps: the 12 ft field is ±120
+  var DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
   // Theory answers (schema 6): rubric versions, concept ids and grader flags as stored.
   var RUBRIC_VERSION_RE = /^rubric-\d+$/;
@@ -79,6 +97,87 @@
       isInt(c.need) && c.need >= 1 && c.need <= 12 &&
       isIdList(c.hits, CONCEPT_ID_RE) && isIdList(c.missed, CONCEPT_ID_RE) && isIdList(c.negated, CONCEPT_ID_RE) &&
       isIdList(c.flags, THEORY_FLAG_RE);
+  }
+
+  // ── Driver practice (schema 7) ────────────────────────────────────────────
+  // A personal-best trace (js/teleop/ghost.js): { v: 1, ms, rs, q, cp, at }. q is the pose
+  // every 100 ms as integer triples: the first absolute (x, y in 0.05 ft steps, heading in
+  // whole degrees), then deltas (heading deltas wrapped to ±180); every decoded position must
+  // stay on the field. cp: the run's time at each checkpoint, ascending, never past ms.
+  function isTrace(t) {
+    if (!isPlainObject(t) || t.v !== 1) return false;
+    if (!isInt(t.ms) || t.ms < 1 || t.ms > LIMITS.tracePoints * 100) return false;
+    if (!isInt(t.rs) || t.rs < 12 || t.rs > 24) return false;
+    if (typeof t.at !== 'number' || !isFinite(t.at) || t.at <= 0) return false;
+    var q = t.q;
+    if (!Array.isArray(q) || q.length < 3 || q.length % 3 !== 0 || q.length > LIMITS.tracePoints * 3) return false;
+    var x = 0, y = 0;
+    for (var i = 0; i < q.length; i += 3) {
+      if (!isInt(q[i]) || !isInt(q[i + 1]) || !isInt(q[i + 2])) return false;
+      if (q[i + 2] < -180 || q[i + 2] > 180) return false;
+      x += q[i]; y += q[i + 1];
+      if (Math.abs(x) > TRACE_POS_MAX || Math.abs(y) > TRACE_POS_MAX) return false;
+    }
+    if (!Array.isArray(t.cp) || t.cp.length > LIMITS.levelCount) return false;
+    for (var k = 0; k < t.cp.length; k++) {
+      if (!isInt(t.cp[k]) || t.cp[k] < 0 || t.cp[k] > t.ms) return false;
+      if (k > 0 && t.cp[k] <= t.cp[k - 1]) return false;
+    }
+    return true;
+  }
+  function traceBytes(traces) { try { return JSON.stringify(traces || {}).length; } catch (e) { return Infinity; } }
+  // Evict the oldest traces (by `at`) until all of them fit LIMITS.traceBytes. `keep` (a level
+  // id) is never evicted. Returns the evicted ids.
+  function fitTraces(traces, keep) {
+    var out = [];
+    if (!isPlainObject(traces)) return out;
+    while (traceBytes(traces) > LIMITS.traceBytes) {
+      var oldest = null;
+      Object.keys(traces).forEach(function (id) {
+        if (id === String(keep)) return;
+        var at = isPlainObject(traces[id]) ? Number(traces[id].at) || 0 : 0;
+        if (oldest === null || at < oldest.at) oldest = { id: id, at: at };
+      });
+      if (!oldest) break;
+      delete traces[oldest.id];
+      out.push(oldest.id);
+    }
+    return out;
+  }
+  // A drill result: { drillId, score 0–100, metrics (≤ 16 flat numbers / booleans / null),
+  // sessionId, timestamp }.
+  function isDrillResult(d) {
+    if (!isPlainObject(d) || DRILL_IDS.indexOf(d.drillId) === -1) return false;
+    if (!isInt(d.score) || d.score < 0 || d.score > 100) return false;
+    if (!isPlainObject(d.metrics)) return false;
+    var keys = Object.keys(d.metrics);
+    if (keys.length > 16) return false;
+    for (var i = 0; i < keys.length; i++) {
+      var v = d.metrics[keys[i]];
+      if (!(v === null || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v)))) return false;
+    }
+    if (d.sessionId !== undefined && (typeof d.sessionId !== 'string' || d.sessionId.length > 40)) return false;
+    return typeof d.timestamp === 'number' && isFinite(d.timestamp);
+  }
+  // A local calendar date 'YYYY-MM-DD' that exists.
+  function isDateKey(s) {
+    var m = typeof s === 'string' && DATE_KEY_RE.exec(s);
+    if (!m) return false;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    var dt = new Date(y, mo - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+  }
+  // A daily-challenge day: { date, levelId, variant: { xf, startHdg }, attempts, best, lastPlayed }.
+  function isDailyEntry(e) {
+    if (!isPlainObject(e) || !isDateKey(e.date)) return false;
+    if (!isInt(e.levelId) || e.levelId < 1 || e.levelId > LIMITS.levelCount) return false;
+    if (!isPlainObject(e.variant) || DAILY_TRANSFORMS.indexOf(e.variant.xf) === -1 || DAILY_HEADINGS.indexOf(e.variant.startHdg) === -1) return false;
+    if (!isInt(e.attempts) || e.attempts < 0) return false;
+    if (e.best !== null) {
+      var b = e.best;
+      if (!isPlainObject(b) || !isInt(b.timeMs) || b.timeMs < 1 || !isScore(b.pathAccuracy) || !isInt(b.collisions) || b.collisions < 0) return false;
+    }
+    return e.lastPlayed === null || (typeof e.lastPlayed === 'number' && isFinite(e.lastPlayed));
   }
 
   // A stored code-check review that proves a verified phase: graded, passed, score >= 75,
@@ -179,7 +278,11 @@
         stats: createEmptyStats(),
         coachReports: [],    // newest last
         sessions: [],        // newest last
-        runs: []             // newest last (v2): { levelId, sessionId, completed, timeMs, pathAccuracy, collisions, atSpeedFraction, styleMetrics, physics, rated, timestamp }
+        runs: [],            // newest last (v2): { levelId, sessionId, completed, timeMs, pathAccuracy, collisions, atSpeedFraction, styleMetrics, physics, rated, timestamp }
+        // Driver practice (v7). Never read by the rating (js/driver-rating.js reads runs only).
+        traces: {},          // "<levelId>": { v: 1, ms, rs, q: [ints], cp: [ms per checkpoint], at } — the fastest rated run's pose trace
+        drills: [],          // newest last: { drillId, score, metrics, sessionId, timestamp }
+        daily: []            // newest last, one per local date: { date, levelId, variant: { xf, startHdg }, attempts, best: { timeMs, pathAccuracy, collisions } | null, lastPlayed }
       },
       curriculum: {
         // Sparse: a phase entry is created lazily with createEmptyPhase() the first time it is touched.
@@ -215,6 +318,9 @@
     if (!Array.isArray(out.driver.coachReports)) out.driver.coachReports = [];
     if (!Array.isArray(out.driver.sessions)) out.driver.sessions = [];
     if (!Array.isArray(out.driver.runs)) out.driver.runs = [];
+    if (!isPlainObject(out.driver.traces)) out.driver.traces = {};
+    if (!Array.isArray(out.driver.drills)) out.driver.drills = [];
+    if (!Array.isArray(out.driver.daily)) out.driver.daily = [];
     if (!isPlainObject(out.curriculum.phases)) out.curriculum.phases = {};
     if (!out.curriculum.phases.phase0) out.curriculum.phases.phase0 = createEmptyPhase('phase0');
     if (!Array.isArray(out.curriculum.attempts)) out.curriculum.attempts = [];
@@ -225,15 +331,18 @@
   }
 
   // True when the state holds anything a student would mind losing: a level result,
-  // a run, a session or coach report, a graded attempt, a saved path or strategy, or
-  // a curriculum phase that has been started. The unsaved-progress banner and the
-  // home page's welcome panel both key off this.
+  // a run, a personal-best trace, a drill or daily-challenge result, a session or coach
+  // report, a graded attempt, a saved path or strategy, or a curriculum phase that has
+  // been started. The unsaved-progress banner and the home page's welcome panel both
+  // key off this.
   function hasProgress(s) {
     if (!isPlainObject(s)) return false;
     var d = isPlainObject(s.driver) ? s.driver : {};
     var c = isPlainObject(s.curriculum) ? s.curriculum : {};
     if (Object.keys(d.levels || {}).length) return true;
     if ((d.runs || []).length || (d.sessions || []).length || (d.coachReports || []).length) return true;
+    if (isPlainObject(d.traces) && Object.keys(d.traces).length) return true;
+    if ((Array.isArray(d.drills) && d.drills.length) || (Array.isArray(d.daily) && d.daily.length)) return true;
     if ((c.attempts || []).length) return true;
     if ((s.paths || []).length || (s.strategies || []).length) return true;
     var phases = isPlainObject(c.phases) ? c.phases : {};
@@ -340,6 +449,16 @@
         });
       });
       return s;
+    },
+    // v7: driver practice. Adds driver.traces (personal-best pose traces), driver.drills and
+    // driver.daily, all empty: nothing before v7 recorded them. Runs, levels, stars and the
+    // rating are untouched (practice never feeds them).
+    7: function (s) {
+      if (!isPlainObject(s.driver)) s.driver = {};
+      if (!isPlainObject(s.driver.traces)) s.driver.traces = {};
+      if (!Array.isArray(s.driver.drills)) s.driver.drills = [];
+      if (!Array.isArray(s.driver.daily)) s.driver.daily = [];
+      return s;
     }
   };
 
@@ -361,6 +480,46 @@
   }
 
   // ── Import validation ─────────────────────────────────────────────────────
+  // Driver practice (schema 7). Practice data is never worth refusing a file over: a
+  // malformed trace, drill result or daily day is dropped with a warning, an oversize
+  // list is trimmed (newest kept) and the traces are fitted to LIMITS.traceBytes.
+  function validatePractice(driver, warnings) {
+    if (driver.traces !== undefined) {
+      if (!isPlainObject(driver.traces)) { warnings.push('driver.traces is invalid — cleared.'); driver.traces = {}; }
+      else {
+        Object.keys(driver.traces).forEach(function (id) {
+          var n = parseInt(id, 10);
+          if (!(n >= 1 && n <= LIMITS.levelCount) || String(n) !== id) {
+            warnings.push('driver.traces has an invalid level id "' + String(id).slice(0, 20) + '" — dropped.');
+            delete driver.traces[id];
+          } else if (!isTrace(driver.traces[id])) {
+            warnings.push('driver.traces.' + id + ' is malformed — dropped.');
+            delete driver.traces[id];
+          }
+        });
+        var evicted = fitTraces(driver.traces);
+        if (evicted.length) warnings.push('driver.traces over ' + Math.round(LIMITS.traceBytes / 1024) + ' KB — oldest dropped (level ' + evicted.join(', ') + ').');
+      }
+    }
+    [['drills', isDrillResult, LIMITS.drills, 'drill result'], ['daily', isDailyEntry, LIMITS.daily, 'daily-challenge day']].forEach(function (spec) {
+      var key = spec[0], ok = spec[1], cap = spec[2], noun = spec[3];
+      if (driver[key] === undefined) return;
+      if (!Array.isArray(driver[key])) { warnings.push('driver.' + key + ' is invalid — cleared.'); driver[key] = []; return; }
+      var kept = driver[key].filter(ok);
+      if (kept.length !== driver[key].length) warnings.push((driver[key].length - kept.length) + ' invalid ' + noun + (driver[key].length - kept.length === 1 ? '' : 's') + ' dropped.');
+      if (key === 'daily') {
+        // one entry per date: the last one in the file wins
+        var seen = {};
+        for (var i = kept.length - 1; i >= 0; i--) {
+          if (seen[kept[i].date]) { kept.splice(i, 1); continue; }
+          seen[kept[i].date] = true;
+        }
+      }
+      if (kept.length > cap) { warnings.push(key + ' trimmed to ' + cap); kept = kept.slice(-cap); }
+      driver[key] = kept;
+    });
+  }
+
   // Returns { ok, errors[], warnings[] }. Does NOT sanitize strings: every render
   // path escapes user strings, and imported JSON is treated as untrusted there.
   function validateImport(obj, serializedLength) {
@@ -442,6 +601,7 @@
         if (Array.isArray(obj.driver.coachReports) && obj.driver.coachReports.length > LIMITS.coachReports) { warnings.push('coachReports trimmed to ' + LIMITS.coachReports); obj.driver.coachReports = obj.driver.coachReports.slice(-LIMITS.coachReports); }
         if (obj.driver.sessions !== undefined && !Array.isArray(obj.driver.sessions)) err('driver.sessions must be an array.');
         if (Array.isArray(obj.driver.sessions) && obj.driver.sessions.length > LIMITS.sessions) { warnings.push('sessions trimmed to ' + LIMITS.sessions); obj.driver.sessions = obj.driver.sessions.slice(-LIMITS.sessions); }
+        validatePractice(obj.driver, warnings);
       }
     }
 
@@ -565,10 +725,19 @@
     RESULT_STATUSES: RESULT_STATUSES,
     ATTEMPT_KINDS: ATTEMPT_KINDS,
     LIMITS: LIMITS,
+    DRILL_IDS: DRILL_IDS,
+    DAILY_TRANSFORMS: DAILY_TRANSFORMS,
+    DAILY_HEADINGS: DAILY_HEADINGS,
     isScore: isScore,
     isStars: isStars,
     isPassingReview: isPassingReview,
     isTheoryCheck: isTheoryCheck,
+    isTrace: isTrace,
+    isDrillResult: isDrillResult,
+    isDailyEntry: isDailyEntry,
+    isDateKey: isDateKey,
+    fitTraces: fitTraces,
+    traceBytes: traceBytes,
     createEmptyState: createEmptyState,
     createEmptyPhase: createEmptyPhase,
     createEmptyStats: createEmptyStats,

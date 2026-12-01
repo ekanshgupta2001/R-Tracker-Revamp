@@ -111,7 +111,7 @@ test('the alliance preference lives in rt-state: it survives a reload and an exp
   await expect(page.locator('#btn-red')).toHaveAttribute('aria-pressed', 'false');
   let s = await readState(page);
   expect(s.meta.teleopAlliance).toBe('blue');
-  expect(s.schemaVersion).toBe(6);
+  expect(s.schemaVersion).toBe(loadSchema().SCHEMA_VERSION);
   expect(s.meta.dirtySinceExport, 'a UI preference is not an unsaved change').toBe(false);
   expect(await page.evaluate(() => Object.keys(sessionStorage).sort())).toEqual(['rt-state']);
 
