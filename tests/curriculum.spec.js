@@ -104,6 +104,25 @@ test('a weak theory answer fails with named missing concepts and does not comple
   await expect(fb).toContainText('Understanding Confirmed');
 });
 
+test('an answer with enough ideas that states the opposite of another fails and says why', async ({ page }) => {
+  await page.goto('/pages/curriculum.html', { waitUntil: 'load' });
+  await page.waitForSelector('.tl-node');
+  await unlockPhase(page, 'phase3');
+  await page.click('.tl-node[data-phase="phase3"]');
+  await page.click('.curr-action-btn.btn-start');
+  const sid = 'theory-sensor-physics';
+  await page.fill('#les-written-' + sid, 'The lighting has nothing to do with it. The sensor is a little further away and tilted, so less light bounces back, and one fixed cutoff of 150 fails when we change rooms because the number depends on the place.');
+  await page.click('#les-wsubmit-' + sid);
+  const fb = page.locator('#les-wfeedback-' + sid);
+  await expect(fb).toContainText('Keep Thinking');
+  await expect(fb.locator('.theory-count')).toHaveText('2 of 3 key ideas \u2014 but you wrote the opposite of one idea');
+  await expect(fb.locator('.theory-flag')).toHaveText('Says the opposite');
+  await expect(fb.locator('.theory-idea.is-miss')).toContainText('You wrote the opposite of this.');
+  const s = await readState(page);
+  expect(s.curriculum.phases.phase3.theoryAnswers[sid].passed).toBe(false);
+  expect(s.curriculum.phases.phase3.theoryAnswers[sid].check.negated).toEqual(['lighting']);
+});
+
 test('a reflection question is saved for the mentor without a score and completes the section', async ({ page }) => {
   await page.goto('/pages/curriculum.html', { waitUntil: 'load' });
   await page.waitForSelector('.tl-node');

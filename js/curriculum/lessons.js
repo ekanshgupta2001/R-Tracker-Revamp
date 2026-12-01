@@ -2551,8 +2551,10 @@ if (autoTimer.seconds() > 27.0 && !parking) {
     if (blocked) {
       html += '<div class="theory-count">Key ideas not counted yet</div>';
     } else {
+      var opposite = negated.filter(function (id) { return concepts.some(function (c) { return c.id === id; }); }).length;
       html += '<div class="theory-count"><strong>' + nHit + ' of ' + total + ' key ideas</strong>' +
-        (nHit < need ? '<span class="theory-need"> \u2014 needs ' + need + ' of ' + total + '</span>' : '') + '</div>';
+        (nHit < need ? '<span class="theory-need"> \u2014 needs ' + need + ' of ' + total + '</span>'
+          : opposite ? '<span class="theory-need"> \u2014 but you wrote the opposite of ' + (opposite === 1 ? 'one' : opposite) + ' idea' + (opposite === 1 ? '' : 's') + '</span>' : '') + '</div>';
     }
     var lines = _list(reasons || _theoryReasons(check.flags, { rubric: rubric }));
     if (lines.length) {
