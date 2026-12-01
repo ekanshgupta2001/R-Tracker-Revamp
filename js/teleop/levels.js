@@ -46,7 +46,20 @@ let lvl = {
   ghostT: 0,
   style: null,     // this attempt's style accumulator (metrics.js newStyleAcc)
   physics: null,   // the physics the attempt was driven at
+  pb: null,        // the level's personal best: { dec (RTGhost.decode), ms, rs, cp } or null
+  cpTimes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],   // this attempt's time (ms) at each checkpoint
+  split: null,     // the latest split against the best run: { cp, cls, text }
 };
+
+// ── Personal best: the ghost and the splits (js/teleop/ghost.js) ──────────
+// The recorder is made on first use (this file is also loaded by Home, which has no
+// RTGhost); the pose object is reused every frame.
+let pbRecorder = null;
+let pbGhostOn = true;                    // the ghost toggle; the splits show either way
+const _pbPose = { x: 0, y: 0, h: 0, rs: 18 };
+const _pbColour = { cls: null, value: '' };
+const SPLIT_ANNOUNCE_GAP_MS = 2500;      // screen readers hear at most one split per gap
+const _splitSay = { last: -1e9, timer: null, text: '' };
 
 // ── Angle Helpers ─────────────────────────────────────────────────────────
 function normAngle(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
@@ -113,7 +126,7 @@ function distToPath(rx, ry, path) {
 function drawLevelOverlay() {
   if (appMode !== 'levels') return;
   if (lvl.phase === 'select') return;
-  const def = LEVELS.find(l => l.id === lvl.id);
+  const def = getLevelDef();
   if (!def) return;
   const path = def.path;
   const s = cvsSize / FIELD_FT;
@@ -213,6 +226,8 @@ function drawLevelOverlay() {
     ctx.restore();
   }
 
+  drawPbGhost2D(s, ftx, fty);
+
   if (lvl.phase === 'attempt' && lvl.nextCp < path.length) {
     const target = path[lvl.nextCp];
     const dx = target.x - bot.x, dy = target.y - bot.y;
@@ -253,6 +268,108 @@ function drawLevelOverlay() {
   ctx.restore();
 }
 
+// The personal-best ghost's pose at this moment of the attempt (written into a reused
+// object, with the robot size the best run was driven at), or null when there is no
+// best run for this level, the toggle hides it, or no attempt is running. The 3D view
+// reads it too (js/teleop/view3d.js).
+function pbGhostPose() {
+  if (!pbGhostOn || !lvl.pb || lvl.phase !== 'attempt' || typeof RTGhost === 'undefined') return null;
+  if (!RTGhost.poseAt(lvl.pb.dec, lvl.elapsed * 1000, _pbPose)) return null;
+  _pbPose.rs = lvl.pb.rs;
+  return _pbPose;
+}
+
+// --sim-ghost-pb, re-read only when the theme class on <html> changes.
+function pbGhostColour() {
+  const root = document.documentElement;
+  if (_pbColour.cls !== root.className) {
+    _pbColour.cls = root.className;
+    _pbColour.value = getComputedStyle(root).getPropertyValue('--sim-ghost-pb').trim();
+  }
+  return _pbColour.value;
+}
+
+// 2D: a translucent square turned to the best run's heading, with a denser band on
+// its front edge — gold where the pace ghost is a plain blue square.
+function drawPbGhost2D(s, ftx, fty) {
+  const p = pbGhostPose();
+  const colour = p && pbGhostColour();
+  if (!colour) return;
+  const r = (p.rs / 24) * s;
+  ctx.save();
+  ctx.translate(ftx(p.x), fty(p.y));
+  ctx.rotate(p.h * Math.PI / 180);
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = colour;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.fillRect(-r, -r, r * 2, r * 0.32);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-r, -r, r * 2, r * 2);
+  ctx.restore();
+}
+
+// The stored best run for a level, decoded once when the attempt is prepared.
+function loadPersonalBest(id) {
+  if (typeof RTGhost === 'undefined' || typeof getTrace !== 'function') return null;
+  const t = getTrace(id);
+  const dec = t ? RTGhost.decode(t) : null;
+  return dec ? { dec: dec, ms: t.ms, rs: t.rs, cp: t.cp.slice() } : null;
+}
+
+// A split at checkpoint `cp` against the best run: on the HUD chip, in the attempt panel,
+// and for screen readers through a polite live region that speaks at most one split per
+// SPLIT_ANNOUNCE_GAP_MS (a newer split replaces one still waiting).
+function showSplit(cp, deltaMs) {
+  const sp = RTGhost.split(deltaMs);
+  lvl.split = { cp: cp, cls: sp.cls, text: sp.text };
+  const chip = document.getElementById('hud-split');
+  if (chip) {
+    chip.textContent = 'CP ' + cp + ' ' + sp.text;
+    chip.className = 'hud-chip split-chip split-' + sp.cls;
+    chip.hidden = false;
+  }
+  renderPbRows();
+  announceSplit('Checkpoint ' + cp + ': ' + sp.words + '.');
+}
+
+function announceSplit(text) {
+  _splitSay.text = text;
+  if (_splitSay.timer) return;
+  const wait = Math.max(0, _splitSay.last + SPLIT_ANNOUNCE_GAP_MS - performance.now());
+  _splitSay.timer = setTimeout(() => {
+    _splitSay.timer = null;
+    _splitSay.last = performance.now();
+    const el = document.getElementById('split-live');
+    if (el) el.textContent = _splitSay.text;
+  }, wait);
+}
+
+function hideSplit() {
+  lvl.split = null;
+  const chip = document.getElementById('hud-split');
+  if (chip) chip.hidden = true;
+}
+
+function togglePbGhost() {
+  pbGhostOn = !pbGhostOn;
+  renderLevelsSidebar();
+}
+
+// After a completed run: keep its trace when it is rated (default physics) and faster
+// than the stored best. Returns what the result card says about it.
+function savePersonalBest(run) {
+  const prevMs = lvl.pb ? lvl.pb.ms : null;
+  const out = { prevMs: prevMs, newBest: false, rated: false };
+  if (!run.completed || typeof RTGhost === 'undefined' || !pbRecorder) return out;
+  // rated as js/driver-rating.js isRated() reads it: flagged at record time and at the defaults
+  out.rated = run.rated !== false && RT_LEVEL_TABLE.isDefaultPhysics(run.physics);
+  if (!out.rated || (prevMs !== null && run.timeMs >= prevMs)) return out;
+  const ncp = Math.max(0, lvl.nextCp - 1);
+  const trace = RTGhost.toTrace(pbRecorder, run.timeMs, cfg.robotSz, lvl.cpTimes.slice(0, ncp), Date.now());
+  out.newBest = recordTrace(lvl.id, trace);
+  return out;
+}
+
 // ── Level Logic ───────────────────────────────────────────────────────────
 function getLevelDef() { return LEVELS.find(l => l.id === lvl.id) || null; }
 function isLevelUnlocked(id) { return id === 1 || !!completedLevels[id - 1]; }
@@ -280,6 +397,14 @@ function prepareLevel(id) {
   // stored but not rated (js/level-table.js).
   lvl.style = newStyleAcc();
   lvl.physics = { maxSpd: cfg.maxSpd, turnRate: cfg.turnRate, accel: cfg.accel, braking: cfg.braking, inputDelay: cfg.inputDelay };
+  // The best run to race, and this run's trace from the start pose (the robot waits there).
+  lvl.pb = loadPersonalBest(id);
+  if (typeof RTGhost !== 'undefined') {
+    if (!pbRecorder) pbRecorder = new RTGhost.Recorder();
+    pbRecorder.reset();
+    pbRecorder.sample(0, bot.x, bot.y, bot.hdg);
+  }
+  hideSplit();
 
   hideCards();
   document.getElementById('countdown-overlay').classList.remove('visible');
@@ -373,6 +498,8 @@ function updateLevel(dt) {
 
   lvl.elapsed += dt;
   lvl.ghostT = Math.min(1, lvl.elapsed / def.timeLimit);
+  const tMs = lvl.elapsed * 1000;
+  if (pbRecorder) pbRecorder.sample(tMs, bot.x, bot.y, bot.hdg);
 
   const dist = distToPath(bot.x, bot.y, def.path);
   if (dist < LVL_ACC_TOL) lvl.accInside++;
@@ -390,6 +517,8 @@ function updateLevel(dt) {
       const hitIdx = lvl.nextCp;
       lvl.nextCp++;
       lvl.cpCooldown = 0.3;
+      lvl.cpTimes[hitIdx - 1] = Math.round(tMs);
+      if (lvl.pb && lvl.pb.cp.length >= hitIdx) showSplit(hitIdx, tMs - lvl.pb.cp[hitIdx - 1]);
       if (lvl.nextCp >= def.path.length) {
         console.log(`[Level ${lvl.id}] Waypoint ${hitIdx} hit (dist: ${cpDist.toFixed(3)}ft). ALL WAYPOINTS COMPLETE → LEVEL PASSED`);
         finishLevel(true); return;
@@ -453,9 +582,10 @@ function finishLevel(success) {
     driverMetrics.levelsCompleted++;
 
     recordLevelAttempt(lvl.id, { success: true, stars: starCount, time: lvl.elapsed, accuracy: avgAcc, run });
+    const pbInfo = savePersonalBest(run);
 
     lvl.phase = 'result';
-    showResultCard(stars, avgAcc, lvl.elapsed, def, run);
+    showResultCard(stars, avgAcc, lvl.elapsed, def, run, pbInfo);
   }
   lvl.style = null;
 
@@ -463,7 +593,7 @@ function finishLevel(success) {
   renderLevelsSidebar();
 }
 
-function showResultCard(stars, acc, time, def, run) {
+function showResultCard(stars, acc, time, def, run, pbInfo) {
   const starCount = stars.filter(Boolean).length;
   const medals     = ['', 'bronze', 'silver', 'gold'];
   const medalLabel = ['', 'Bronze!', 'Silver!', 'Gold!'];
@@ -484,6 +614,15 @@ function showResultCard(stars, acc, time, def, run) {
     statsHtml += `<br>Run score <b>${runScore}</b>`;
     if (run.collisions > 0) statsHtml += ` &nbsp;|&nbsp; Collisions <b>${run.collisions}</b>`;
     if (run.rated === false) statsHtml += `<br><span class="rc-unrated">Custom physics settings: stored, not rated</span>`;
+  }
+  if (pbInfo && pbInfo.rated) {
+    const ms = Math.round(time * 1000);
+    if (pbInfo.prevMs === null) statsHtml += `<br><span class="rc-pb">Personal best saved: its ghost races you next time</span>`;
+    else {
+      const sp = RTGhost.split(ms - pbInfo.prevMs);
+      statsHtml += `<br>vs best run <span class="rc-split split-${sp.cls}">${sp.text}</span>` +
+        (pbInfo.newBest ? ` &nbsp;<span class="rc-pb">New personal best</span>` : ` (best ${(pbInfo.prevMs / 1000).toFixed(2)}s)`);
+    }
   }
   document.getElementById('rc-stats').innerHTML = statsHtml;
 
@@ -580,6 +719,7 @@ function renderLevelsSidebar() {
     const acc = lvl.accFrames > 0 ? Math.round(lvl.accInside / lvl.accFrames * 100) : 100;
     document.getElementById('ap-acc').textContent  = acc + '%';
     document.getElementById('ap-time').textContent = lvl.elapsed.toFixed(1) + 's';
+    renderPbRows();
   } else {
     ap.style.display = 'none';
   }
@@ -608,6 +748,23 @@ function renderLevelsSidebar() {
     }
   }
   container.innerHTML = html;
+}
+
+// The attempt panel's best-run row, latest split and ghost toggle (only with a best run).
+function renderPbRows() {
+  const has = !!lvl.pb;
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+  show('ap-best-row', has);
+  show('ap-split-row', has);
+  show('ghost-toggle', has);
+  if (!has) return;
+  document.getElementById('ap-best').textContent = (lvl.pb.ms / 1000).toFixed(2) + 's';
+  const sv = document.getElementById('ap-split');
+  sv.textContent = lvl.split ? 'CP ' + lvl.split.cp + ' ' + lvl.split.text : '—';
+  sv.className = 'ap-val' + (lvl.split ? ' ap-split-' + lvl.split.cls : '');
+  const btn = document.getElementById('ghost-toggle');
+  btn.setAttribute('aria-pressed', String(pbGhostOn));
+  btn.querySelector('.gt-state').textContent = pbGhostOn ? 'On' : 'Off';
 }
 
 function renderLevelsHud() {

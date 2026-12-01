@@ -408,13 +408,16 @@ input[type=range] {
 /* ── Level HUD (chips sit on the field image, dark in both themes) ───────── */
 #level-hud {
   position: absolute;
-  top: 8px; left: 8px; right: 8px;
+  top: 8px; left: 8px; right: 8px; bottom: 8px;
   display: none;
   pointer-events: none;
   line-height: 1.4;         /* #field-wrap is line-height 0 */
 }
 
-.hud-row { display: flex; justify-content: space-between; align-items: flex-start; }
+.hud-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+/* the second row sits on the field's bottom edge: the split (right) and, in a level, the medal targets (left) */
+.hud-row-low { position: absolute; left: 0; right: 0; bottom: 0; align-items: flex-end; }
+#level-hud [hidden] { display: none; }
 
 .hud-chip {
   background: rgba(5, 12, 28, 0.62);
@@ -431,6 +434,16 @@ input[type=range] {
 .hud-chip.timer-chip { color: #5ad07f; font-size: 15px; }
 .hud-chip.acc-chip   { color: #7cb4f5; }
 .hud-chip.cp-chip    { color: #f3c45c; }
+/* the split against the best run: --sim-split-* are set for this dark chip in both themes */
+.split-chip { margin-left: auto; white-space: nowrap; }
+.split-chip.split-ahead  { color: var(--sim-split-ahead); }
+.split-chip.split-behind { color: var(--sim-split-behind); }
+
+/* Polite live region for the splits: read by screen readers, never seen. */
+.sr-live {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
 
 /* ── Result / Fail Cards ─────────────────────────────────────────────────── */
 #result-card, #fail-card, #ready-card {
@@ -503,6 +516,10 @@ input[type=range] {
   .ready-goal { margin: 2px 0 8px; font-size: 11px; }
   .ready-controls { margin-bottom: 8px; padding: 6px 10px; font-size: 11px; }
 }
+.rc-pb { color: var(--gold-text); font-weight: 650; }
+.rc-split, .ap-split-ahead, .ap-split-behind { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rc-split.split-ahead, .ap-val.ap-split-ahead  { color: var(--good); }
+.rc-split.split-behind, .ap-val.ap-split-behind { color: var(--bad); }
 .rc-delta  { font-size: 10.5px; color: var(--text-muted); margin-bottom: 10px; min-height: 14px; }
 .delta-up  { color: var(--good); font-weight: 600; }
 .delta-dn  { color: var(--bad); font-weight: 600; }
@@ -579,6 +596,12 @@ input[type=range] {
 .ap-val   { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .ap-btns  { margin-top: 7px; display: flex; gap: 6px; }
 .ap-btns .btn { flex: 1; }
+#attempt-panel [hidden] { display: none; }
+/* The best-run ghost toggle: a swatch of the ghost's own colour, then On / Off. */
+.ghost-toggle { width: 100%; justify-content: flex-start; margin-top: 4px; }
+.ghost-toggle .gt-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--sim-ghost-pb); border: 1px solid var(--glass-border-strong); flex: none; }
+.ghost-toggle .gt-state { margin-left: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ghost-toggle[aria-pressed="false"] .gt-swatch { opacity: 0.25; }
 
 /* ── Mini Stats Bar ──────────────────────────────────────────────────────── */
 #mini-stats {

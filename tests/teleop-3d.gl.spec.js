@@ -139,6 +139,29 @@ test.describe('3D view (WebGL)', () => {
     await page.waitForFunction(() => RT3D.stats().overlay === null);
   });
 
+  test('the personal-best ghost runs in 3D beside the pace ghost and the toggle hides it', async ({ page }) => {
+    await open3D(page);
+    // a stored best for level 4 that drives north from the start, (-4,-4) → (-4,1) over 2 s
+    await page.evaluate(() => {
+      const q = [-80, -80, 0];
+      for (let i = 1; i <= 20; i++) q.push(0, 5, 0);
+      RTStore.update(s => { s.driver.traces['4'] = { v: 1, ms: 9000, rs: 18, q, cp: [3000, 5000, 7000, 9000], at: Date.now() }; });
+      switchMode('levels'); completedLevels[3] = { stars: [true, false, false], time: 1, accuracy: 1 }; startLevel(4);
+    });
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().overlay.level === 4);
+    expect((await stats(page)).overlay.pbGhost).toBe(false);
+    await page.evaluate(() => beginAttempt());
+    await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.elapsed > 1, null, { timeout: 10000 });
+    await page.waitForFunction(() => RT3D.stats().overlay.pbGhost === true);
+    const s = await stats(page);
+    expect(s.overlay.pbGhostOpacity).toBeGreaterThan(0);
+    expect(s.overlay.ghost, 'the pace ghost still runs').toBe(true);
+    await page.click('#ghost-toggle');
+    await page.waitForFunction(() => RT3D.stats().overlay.pbGhost === false);
+    await page.evaluate(() => exitToSelect());
+    await page.waitForFunction(() => RT3D.stats().overlay === null);
+  });
+
   test('a theme change re-colours materials, lights, fog and background', async ({ page }) => {
     await open3D(page);
     const before = (await stats(page)).colours;

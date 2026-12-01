@@ -38,7 +38,13 @@
             <div class="hud-chip cp-chip" id="hud-cp">0/0</div>
             <div class="hud-chip acc-chip" id="hud-acc">100%</div>
           </div>
+          <!-- the split against the best run at the last checkpoint (js/teleop/levels.js showSplit) -->
+          <div class="hud-row hud-row-low">
+            <div class="hud-chip split-chip" id="hud-split" hidden></div>
+          </div>
         </div>
+        <!-- splits for screen readers: polite, at most one every 2.5 s -->
+        <p id="split-live" class="sr-live" aria-live="polite"></p>
         <div id="result-card">
           <div class="rc-medal" id="rc-medal"></div>
           <div class="rc-title" id="rc-title">Level Complete!</div>
@@ -249,6 +255,9 @@
         <div class="ap-row"><span class="ap-lbl">Limit</span><span class="ap-val" id="ap-limit">—</span></div>
         <div class="ap-row"><span class="ap-lbl">Checkpoints</span><span class="ap-val" id="ap-cp">0/0</span></div>
         <div class="ap-row"><span class="ap-lbl">Accuracy</span><span class="ap-val" id="ap-acc">100%</span></div>
+        <div class="ap-row" id="ap-best-row" hidden><span class="ap-lbl">Best run</span><span class="ap-val" id="ap-best">—</span></div>
+        <div class="ap-row" id="ap-split-row" hidden><span class="ap-lbl">Split</span><span class="ap-val" id="ap-split">—</span></div>
+        <button class="btn ghost-toggle" id="ghost-toggle" onclick="togglePbGhost()" aria-pressed="true" hidden><span class="gt-swatch" aria-hidden="true"></span>Best-run ghost<span class="gt-state">On</span></button>
         <div class="ap-btns">
           <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
           <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>List</button>
@@ -348,6 +357,7 @@
   <script defer src="../js/teleop/input.js"></script>
   <script defer src="../js/teleop/touch.js"></script>
   <script defer src="../js/teleop/metrics.js"></script>
+  <script defer src="../js/teleop/ghost.js"></script>
   <script defer src="../js/teleop/levels.js"></script>
   <script defer src="../js/teleop/persist.js"></script>
   <script defer src="../js/teleop/coach.js"></script>

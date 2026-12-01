@@ -426,7 +426,8 @@
   }
 
   // ── Level overlay ────────────────────────────────────────────────────────
-  // Reads levels.js state only (appMode, lvl, getLevelDef, posAtT, ghostHeadingAtT).
+  // Reads levels.js state only (appMode, lvl, getLevelDef, posAtT, ghostHeadingAtT,
+  // pbGhostPose — the personal-best ghost's pose this frame, or null).
   function updateOverlay(now) {
     var on = typeof appMode !== 'undefined' && appMode === 'levels' && typeof lvl !== 'undefined' &&
              lvl.phase !== 'select' && lvl.id !== null && typeof getLevelDef === 'function';
@@ -445,14 +446,21 @@
     if (!overlay) return;
     overlay.setProgress(lvl.nextCp);
     overlay.pulse(now / 1000);
+    var robotPose = { x: bot.x * FT, z: -bot.y * FT, hdg: bot.hdg };
+    var chase = camMode === 'chase' && !window.RT_3D_CAMERA_OVERRIDE;
     if (lvl.phase === 'attempt' && typeof posAtT === 'function') {
       var gp = posAtT(def.path, lvl.ghostT);
       var gh = typeof ghostHeadingAtT === 'function' ? ghostHeadingAtT(def.path, lvl.ghostT) : 0;
       var g = { x: gp.x * FT, z: -gp.y * FT, hdg: gh };
       // never translucent between the camera and the robot (field-models.js ghostFade)
-      var fade = FM.ghostFade(g, camera.position, { x: bot.x * FT, z: -bot.y * FT, hdg: bot.hdg }, camMode === 'chase' && !window.RT_3D_CAMERA_OVERRIDE);
-      overlay.setGhost(g, robotSize(), fade);
+      overlay.setGhost(g, robotSize(), FM.ghostFade(g, camera.position, robotPose, chase));
     } else overlay.setGhost(null);
+    // the personal-best ghost: the same fading rules, at the size the best run was driven
+    var pb = typeof pbGhostPose === 'function' ? pbGhostPose() : null;
+    if (pb) {
+      var pg = { x: pb.x * FT, z: -pb.y * FT, hdg: pb.h };
+      overlay.setPbGhost(pg, pb.rs, FM.ghostFade(pg, camera.position, robotPose, chase));
+    } else overlay.setPbGhost(null);
   }
 
   // ── 2D / 3D ──────────────────────────────────────────────────────────────
@@ -716,7 +724,8 @@
       out.cameraPosition = rounded(camera.position);
       out.cameraTarget = lastTarget ? rounded(lastTarget) : null;
       out.fov = camera.fov;
-      out.overlay = overlay ? { level: overlay.spec.id, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible, ghostOpacity: overlay.ghostOpacity() } : null;
+      out.overlay = overlay ? { level: overlay.spec.id, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible, ghostOpacity: overlay.ghostOpacity(),
+        pbGhost: overlay.pbGhost.visible, pbGhostOpacity: overlay.pbGhostOpacity() } : null;
       // where the robot and the next checkpoint fall in the view (normalised device coords, −1..1)
       camera.updateMatrixWorld();
       var ndc = function (x, y, z) { var v = new THREE.Vector3(x, y, z).project(camera); return { x: Math.round(v.x * 1000) / 1000, y: Math.round(v.y * 1000) / 1000, inFront: v.z < 1 }; };

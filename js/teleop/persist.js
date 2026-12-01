@@ -69,6 +69,28 @@ function recordLevelAttempt(levelId, r) {
   });
 }
 
+// ── Personal-best traces (driver.traces, schema 7) ─────────────────────────
+// The stored best run of a level (js/teleop/ghost.js shape), or null.
+function getTrace(levelId) {
+  var t = (RTStore.get().driver.traces || {})[String(levelId)];
+  return RTSchema.isTrace(t) ? t : null;
+}
+
+// Keep `trace` as the level's best when there is none yet or it is faster. levels.js
+// only offers completed, rated runs. All traces together stay under LIMITS.traceBytes
+// (the oldest `at` goes first, never this one). Returns true when it was kept.
+function recordTrace(levelId, trace) {
+  var key = String(levelId);
+  var prev = getTrace(levelId);
+  if (!RTSchema.isTrace(trace) || (prev && trace.ms >= prev.ms)) return false;
+  RTStore.update(function (s) {
+    if (!s.driver.traces || typeof s.driver.traces !== 'object') s.driver.traces = {};
+    s.driver.traces[key] = trace;
+    RTSchema.fitTraces(s.driver.traces, key);
+  });
+  return true;
+}
+
 // Write the current rating + style diagnostics + cumulative practice time + this
 // session's summary. The rating comes from the stored runs (js/driver-rating.js);
 // the style numbers are only written when this session had enough time at speed,
