@@ -14,16 +14,18 @@ const touchInp = { lx: 0, ly: 0, rx: 0, left: false, right: false };
 
 (function () {
   const root = document.documentElement;
+  // The sticks take room from the field: re-measure the 2D field and the 3D view (ui.js relayout).
+  function relayoutField() { if (typeof relayout === 'function') relayout(); else resize(); }
   function showSticks() {
     if (root.classList.contains('rt-touch')) return;
     root.classList.add('rt-touch');
-    resize();                                 // the sticks take room from the field (field.js)
+    relayoutField();
   }
   if (window.matchMedia('(pointer: coarse)').matches) root.classList.add('rt-touch');
   window.addEventListener('touchstart', showSticks, { passive: true, once: true });
-  window.addEventListener('gamepadconnected', () => { root.classList.add('rt-gamepad'); resize(); });
+  window.addEventListener('gamepadconnected', () => { root.classList.add('rt-gamepad'); relayoutField(); });
   window.addEventListener('gamepaddisconnected', () => {
-    if (!navigator.getGamepads || ![].some.call(navigator.getGamepads(), Boolean)) { root.classList.remove('rt-gamepad'); resize(); }
+    if (!navigator.getGamepads || ![].some.call(navigator.getGamepads(), Boolean)) { root.classList.remove('rt-gamepad'); relayoutField(); }
   });
 
   function bind(id, axisX, axisY, flag) {

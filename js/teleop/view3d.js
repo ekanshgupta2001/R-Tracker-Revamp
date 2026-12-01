@@ -1,521 +1,723 @@
-// ── R-Tracker TeleOp — 3D View Layer ──────────────────────────────────────
-// Read-only visualization: mirrors the 2D simulation in Three.js.
-// Never writes to bot, inp, cfg, or any physics/game state.
+// ── R-Tracker TeleOp — 3D View ─────────────────────────────────────────────────
+// Read-only visualisation: mirrors the 2D simulation in three.js r128. Never writes
+// to bot, inp, cfg, lvl or any physics or game state. Its own state is the camera,
+// the detail tier, and the alliance preference (meta.teleopAlliance, a UI flag kept
+// in rt-state; js/schema.js).
+//
+// Shapes come from js/teleop/field-models.js (RTFieldModels). Every colour is a
+// --sim-* token in css/global.css (plus --bg for the background and fog), read by
+// tokenColor() and re-applied on rt-themechange: materials through the palette,
+// lights, fog and background through bind(). The renderer writes sRGB: material and
+// light colours are converted to linear, while the background (a clear colour) and
+// the fog (mixed in after the sRGB encode in r128's shaders) take the token's sRGB
+// value as it is, so the background matches the page's --bg exactly.
+//
+// Cameras: orbit (drag to look around), chase (behind the robot) and driver
+// station (behind the south wall, on the alliance's side). C cycles them and V
+// switches 2D / 3D (js/teleop/input.js). A frame-time ladder (RTFieldModels.PerfLadder)
+// over requestAnimationFrame intervals picks a detail tier: pixel ratio, shadow
+// quality, mecanum rollers or plain wheels. Without WebGL, or after a lost context,
+// the 2D field stays, the 3D button is aria-disabled and a status line says why.
+//
+// Test hooks (never set by the app):
+//   window.__RT_NO_WEBGL = true            behave as if WebGL were unavailable
+//   window.RT_3D_SIM_SLOW_MS = n           feed the ladder n ms per frame instead of the real interval
+//   window.RT_3D_PIN_TIER = n              hold detail tier n (frame-time measurements)
+//   window.RT_3D_CAMERA_OVERRIDE = { position, target, fov, noFog }   a fixed camera (screenshots)
+// window.RT3D.stats() returns a read-only summary for tests.
 
 (function () {
   'use strict';
 
-  // ── Constants ────────────────────────────────────────────────────────────
-  var SCALE = 12;        // feet → inches (3D uses inches as units)
-  var FIELD = 144;       // field size in inches (12 ft)
-  var HALF = 72;         // half field
-  var ROBOT_W = 18;      // robot width  (inches)
-  var ROBOT_D = 18;      // robot depth  (inches)
-  var ROBOT_H = 12;      // robot height (inches)
+  var FM = window.RTFieldModels;
+  var FT = 12;
+  var CAM_MODES = ['orbit', 'chase', 'driver'];
+  var ORBIT_HOME = { position: { x: 130, y: 90, z: 0 }, target: { x: 0, y: 0, z: 0 }, fov: 65 };
+  var LIGHT = { ambient: 0.28, hemi: 0.34, key: 0.62 };
+  var KEY_LIGHT_AT = [70, 160, 95];
+  var SETTLE = { enter: 30, resize: 10 };
+  var MSG = {
+    noWebgl: '3D view unavailable: WebGL is turned off in this browser. Showing the 2D field.',
+    noThree: '3D view unavailable: the 3D library did not load. Showing the 2D field.',
+    failed: '3D view unavailable: the graphics card could not start it. Showing the 2D field.',
+    lost: '3D view stopped: the graphics context was lost. Showing the 2D field.',
+    back: '3D view is available again.'
+  };
 
-  // ── State ────────────────────────────────────────────────────────────────
-  var scene, camera, renderer, controls;
-  var robotGroup, defaultParts = [];
-  var stlMesh = null;
-  var is3DInit = false;
-  var viewMode = '2d';
-  var perfWarned = false;
+  var state = 'idle';            // 'idle' → 'ready' | 'unavailable'
+  var unavailableMsg = '';
+  var contextLost = false;
+  var scene = null, camera = null, renderer = null, controls = null, palette = null, fog = null;
+  var lights = {}, fieldGroup = null, fieldMat = null;
+  var robotRoot = null, robotModel = null, stlMesh = null, stlBaseSize = 18;
+  var overlay = null, overlayKey = '';
+  var viewMode = '2d', camMode = 'orbit', orbitSaved = null, lastTarget = null;
+  var chaseState = null, driverState = null;
+  var ladder = null, tier = 0, lastTs = 0;
+  var frames = {};
+  var wheelAngles = { fl: 0, fr: 0, bl: 0, br: 0 };
+  var bindings = [];
+  var statusTimer = null;
 
   window.view3dMode = '2d';
 
-  // ── Lazy Init — only runs when user first clicks a 3D mode ───────────
+  // ── Tokens ───────────────────────────────────────────────────────────────
+  function tokenColor(name) {
+    var v = '';
+    try { v = getComputedStyle(document.documentElement).getPropertyValue(name); } catch (e) { /* no styles */ }
+    return FM ? FM.parseCssColor(v) : null;
+  }
+  function paletteColours() {
+    var out = {};
+    Object.keys(FM.ROLES).forEach(function (role) {
+      var c = tokenColor(FM.ROLES[role]);
+      if (c) out[role] = c;
+    });
+    return out;
+  }
+  // A colour that is not a material (light, fog, background): re-applied on every theme change.
+  function bind(token, apply) {
+    var b = { token: token, apply: apply };
+    bindings.push(b);
+    applyBinding(b);
+  }
+  function applyBinding(b) {
+    var c = tokenColor(b.token);
+    if (c) b.apply(c);
+  }
+  function toLinear(color, c) { color.setRGB(c.r, c.g, c.b).convertSRGBToLinear(); }
+  function asIs(color, c) { color.setRGB(c.r, c.g, c.b); }
+  function applyTheme() {
+    if (!palette) return;
+    palette.update(paletteColours());
+    bindings.forEach(applyBinding);
+  }
+  window.addEventListener('rt-themechange', applyTheme);
+
+  // ── Status line and the 3D button ────────────────────────────────────────
+  function showStatus(msg, ms) {
+    var el = document.getElementById('view3d-status');
+    if (!el) return;
+    el.textContent = msg;
+    clearTimeout(statusTimer);
+    if (ms) statusTimer = setTimeout(function () { if (el.textContent === msg) el.textContent = ''; }, ms);
+  }
+  function button3d() { return document.querySelector('.view-btn[data-mode="3d"]'); }
+  function setButtonDisabled(why) {
+    var b = button3d();
+    if (!b) return;
+    if (why) { b.setAttribute('aria-disabled', 'true'); b.title = why; }
+    else { b.removeAttribute('aria-disabled'); b.removeAttribute('title'); }
+  }
+  function markUnavailable(msg) {
+    state = 'unavailable';
+    unavailableMsg = msg;
+    setButtonDisabled(msg.replace(/ Showing the 2D field\.$/, ''));
+    show2D();
+    showStatus(msg, 9000);
+  }
+
+  // ── Alliance preference (meta.teleopAlliance in rt-state) ───────────────
+  function readAlliance() {
+    try {
+      var a = window.RTStore && RTStore.get().meta.teleopAlliance;
+      return a === 'blue' ? 'blue' : 'red';
+    } catch (e) { return 'red'; }
+  }
+  var alliance = readAlliance();
+  function syncAllianceButtons() {
+    ['red', 'blue'].forEach(function (a) {
+      var b = document.getElementById('btn-' + a);
+      if (b) b.classList.toggle('active', alliance === a);
+    });
+  }
+  function useAlliance(a) {
+    alliance = a;
+    syncAllianceButtons();
+    if (robotModel) robotModel.setAlliance(a);
+    driverState = null;
+  }
+  window.setAlliance = function (a) {
+    a = a === 'blue' ? 'blue' : 'red';
+    try { if (window.RTStore) RTStore.update(function (s) { s.meta.teleopAlliance = a; }, { silent: true }); } catch (e) { /* storage full: still applies to this page */ }
+    useAlliance(a);
+  };
+  if (window.RTStore && RTStore.onChange) RTStore.onChange(function () { var a = readAlliance(); if (a !== alliance) useAlliance(a); });
+  syncAllianceButtons();
+
+  // ── Start-up ─────────────────────────────────────────────────────────────
+  function webglContext(canvas) {
+    var attrs = { alpha: false, depth: true, stencil: true, antialias: true, premultipliedAlpha: true,
+                  preserveDrawingBuffer: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false };
+    var names = ['webgl2', 'webgl', 'experimental-webgl'];
+    for (var i = 0; i < names.length; i++) {
+      try { var gl = canvas.getContext(names[i], attrs); if (gl) return gl; } catch (e) { /* try the next */ }
+    }
+    return null;
+  }
+
+  // True once the renderer and scene exist. On failure the page stays in 2D.
   function init3D() {
-    if (is3DInit) return;
-    is3DInit = true;
+    if (state === 'ready') return true;
+    if (state === 'unavailable') return false;
+    if (window.__RT_NO_WEBGL === true) { markUnavailable(MSG.noWebgl); return false; }
+    if (typeof THREE === 'undefined' || !FM || !THREE.WebGLRenderer) { markUnavailable(MSG.noThree); return false; }
+    var canvas = document.createElement('canvas');
+    var gl = webglContext(canvas);
+    if (!gl) { markUnavailable(MSG.noWebgl); return false; }
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, context: gl, antialias: true });
+      buildScene();
+    } catch (e) {
+      console.warn('[3D] could not start:', e && e.message);
+      teardown();
+      markUnavailable(MSG.failed);
+      return false;
+    }
+    state = 'ready';
+    return true;
+  }
 
+  function teardown() {
+    if (renderer) {
+      try { if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement); renderer.dispose(); } catch (e) { /* already gone */ }
+    }
+    if (controls && controls.dispose) controls.dispose();
+    renderer = scene = camera = controls = palette = null;
+    robotModel = stlMesh = overlay = null;
+    bindings = [];
+  }
+
+  function buildScene() {
     var c2d = document.getElementById('c');
+    var el = renderer.domElement;
+    el.className = 'renderer3d';
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', '3D view of the field and the robot');
+    el.style.display = 'none';
+    c2d.parentElement.insertBefore(el, c2d.nextSibling);
+    el.addEventListener('webglcontextlost', onContextLost, false);
+    el.addEventListener('webglcontextrestored', onContextRestored, false);
 
-    // Renderer — insert directly as sibling of 2D canvas, no wrapper div
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.domElement.style.display = 'none';
-    renderer.domElement.style.border = 'none';
-    renderer.domElement.style.outline = 'none';
-    renderer.domElement.style.boxShadow = 'none';
-    renderer.domElement.style.background = 'none';
-    renderer.domElement.style.margin = '0';
-    renderer.domElement.style.padding = '0';
-    renderer.domElement.className = 'renderer3d';
-    c2d.parentElement.insertBefore(renderer.domElement, c2d.nextSibling);
 
-    resize3D();
-
-    // Scene — the background is the theme's --bg token (Summit navy/blue), re-read on rt-themechange.
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(sceneBackground());
-    scene.fog = new THREE.Fog(scene.background.getHex(), 400, 800);
+    scene.background = new THREE.Color();
+    fog = new THREE.Fog(new THREE.Color(), 520, 1400);
+    scene.fog = fog;
+    bind('--bg', function (c) { asIs(scene.background, c); asIs(fog.color, c); });
 
-    // Camera — default 90-degree side view
-    camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2000);
-    camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
-    camera.lookAt(DEFAULT_CAM_TARGET.x, DEFAULT_CAM_TARGET.y, DEFAULT_CAM_TARGET.z);
+    camera = new THREE.PerspectiveCamera(ORBIT_HOME.fov, 1, 1, 3000);
+    palette = FM.makePalette(THREE, paletteColours());
 
-    // Lights
-    var ambient = new THREE.AmbientLight(0xffffff, 0.4);
-    scene.add(ambient);
+    // lights
+    lights.ambient = new THREE.AmbientLight(new THREE.Color(), LIGHT.ambient);
+    lights.hemi = new THREE.HemisphereLight(new THREE.Color(), new THREE.Color(), LIGHT.hemi);
+    lights.key = new THREE.DirectionalLight(new THREE.Color(), LIGHT.key);
+    lights.key.position.set(KEY_LIGHT_AT[0], KEY_LIGHT_AT[1], KEY_LIGHT_AT[2]);
+    lights.key.castShadow = true;
+    var sc = lights.key.shadow.camera;
+    sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 60; sc.far = 420;
+    lights.key.shadow.mapSize.set(1024, 1024);
+    lights.key.shadow.bias = -0.0005;
+    lights.key.shadow.normalBias = 0.12;
+    lights.key.shadow.radius = 2;
+    scene.add(lights.ambient, lights.hemi, lights.key);
+    bind(FM.LIGHT_TOKENS.ambient, function (c) { toLinear(lights.ambient.color, c); });
+    bind(FM.LIGHT_TOKENS.sky, function (c) { toLinear(lights.hemi.color, c); });
+    bind(FM.LIGHT_TOKENS.ground, function (c) { toLinear(lights.hemi.groundColor, c); });
+    bind(FM.LIGHT_TOKENS.key, function (c) { toLinear(lights.key.color, c); });
 
-    var dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight.position.set(40, 100, -40);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
-    dirLight.shadow.camera.near = 1;
-    dirLight.shadow.camera.far = 300;
-    dirLight.shadow.camera.left = -80;
-    dirLight.shadow.camera.right = 80;
-    dirLight.shadow.camera.top = 80;
-    dirLight.shadow.camera.bottom = -80;
-    scene.add(dirLight);
+    buildField();
 
-    var hemi = new THREE.HemisphereLight(0xccccff, 0x444444, 0.3);
-    scene.add(hemi);
+    robotRoot = new THREE.Group();
+    robotRoot.name = 'robot-root';
+    scene.add(robotRoot);
+    buildRobotModel();
 
-    // Build
-    createField();
-    createDefaultRobot();
-
-    // Orbit controls (free camera mode)
     controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 20;
-    controls.maxDistance = 300;
+    controls.maxDistance = 320;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    controls.target.set(0, 0, 0);
     controls.enabled = false;
+    applyPose(ORBIT_HOME);
 
-    // Restore saved STL
+    ladder = new FM.PerfLadder();
+    applyTier(0);
     loadSavedSTL();
-
   }
 
+  // The tiles (the field picture as a texture), the perimeter and the field elements.
+  function buildField() {
+    fieldGroup = new THREE.Group();
+    fieldGroup.name = 'field';
+    fieldMat = palette.material('field');
+    var plane = new THREE.Mesh(new THREE.PlaneGeometry(FM.FIELD_IN, FM.FIELD_IN), fieldMat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.receiveShadow = true;
+    plane.name = 'tiles';
+    fieldGroup.add(plane);
+    function attach() {
+      var tex = new THREE.Texture(fieldImg);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      tex.needsUpdate = true;
+      fieldMat.map = tex;
+      fieldMat.needsUpdate = true;
+    }
+    // fieldImg is field.js's Image of assets/biobuzz.webp (a top-level const, visible by name)
+    if (typeof fieldImg !== 'undefined') {
+      if (fieldImg.complete && fieldImg.naturalWidth > 0) attach();
+      else fieldImg.addEventListener('load', attach, { once: true });
+    }
+    fieldGroup.add(FM.buildPerimeter(THREE, palette));
+    if (typeof COLLISION_ZONES !== 'undefined') {
+      COLLISION_ZONES.forEach(function (z) { fieldGroup.add(FM.buildElement(THREE, palette, z)); });
+    }
+    scene.add(fieldGroup);
+  }
+
+  function robotSize() { return (typeof cfg !== 'undefined' && cfg.robotSz > 0) ? cfg.robotSz : 18; }
+
+  function buildRobotModel() {
+    if (robotModel) { robotRoot.remove(robotModel.group); robotModel.dispose(); }
+    robotModel = FM.buildRobot(THREE, palette, robotSize(), alliance);
+    robotModel.setRollers(FM.tierSettings(tier).rollers);
+    robotModel.setWheelAngles(wheelAngles);
+    robotModel.group.visible = !stlMesh;
+    robotRoot.add(robotModel.group);
+  }
+
+  function syncRobotSize() {
+    var s = robotSize();
+    if (robotModel && robotModel.size !== s) buildRobotModel();
+    if (stlMesh) stlMesh.scale.setScalar(s / stlBaseSize);
+  }
+
+  // ── Detail tiers ─────────────────────────────────────────────────────────
+  function applyTier(n) {
+    tier = n;
+    var t = FM.tierSettings(n, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(t.pixelRatio);
+    var on = t.shadows !== 'off';
+    var type = t.shadows === 'basic' ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    var sh = lights.key.shadow;
+    var changed = renderer.shadowMap.enabled !== on || (on && (renderer.shadowMap.type !== type || sh.mapSize.x !== t.shadowMap));
+    renderer.shadowMap.enabled = on;
+    renderer.shadowMap.type = type;
+    lights.key.castShadow = on;
+    if (on) sh.mapSize.set(t.shadowMap, t.shadowMap);
+    if (changed) {
+      // r128 compiles the shadow type into each material's shader and sizes the map once:
+      // drop the map and recompile so the new settings take effect.
+      if (sh.map) { sh.map.dispose(); sh.map = null; }
+      palette.materials().forEach(function (m) { m.needsUpdate = true; });
+      scene.traverse(function (o) { if (o.material) [].concat(o.material).forEach(function (m) { m.needsUpdate = true; }); });
+    }
+    if (robotModel) robotModel.setRollers(t.rollers);
+    resize3D();
+  }
+
+  function record(interval) {
+    var a = frames[tier] || (frames[tier] = []);
+    a.push(interval);
+    if (a.length > 600) a.shift();
+  }
+
+  function feedLadder(interval) {
+    var pin = window.RT_3D_PIN_TIER;
+    if (typeof pin === 'number' && pin >= 0 && pin < FM.TIERS.length) {
+      if (pin !== tier) { applyTier(pin); ladder.reset(pin); }
+      return;
+    }
+    var sim = window.RT_3D_SIM_SLOW_MS;
+    var r = ladder.sample(typeof sim === 'number' && sim > 0 ? sim : interval);
+    if (r && r.changed) applyTier(r.tier);
+  }
+
+  // ── Size ─────────────────────────────────────────────────────────────────
   function resize3D() {
     if (!renderer) return;
-    // Match the 2D canvas container size exactly
-    var c2d = document.getElementById('c');
-    var w, h;
-    if (c2d && c2d.width > 0) {
-      w = h = (typeof cvsSize === 'number') ? cvsSize : c2d.width;   // CSS px (field.js)
-    } else {
-      // 2D canvas may be hidden — use parent container
-      var fieldWrap = document.getElementById('field-wrap');
-      if (fieldWrap) {
-        w = fieldWrap.clientWidth;
-        h = fieldWrap.clientHeight;
-      }
+    var s = (typeof cvsSize === 'number' && cvsSize > 0) ? cvsSize : 0;   // the 2D field's size in CSS px (field.js)
+    if (!s) {
+      var wrap = document.getElementById('field-wrap');
+      s = wrap ? Math.min(wrap.clientWidth, wrap.clientHeight) : 0;
     }
-    if (!w || !h || w < 1 || h < 1) return;
-    renderer.setSize(w, h, false);
-    renderer.domElement.style.width = w + 'px';
-    renderer.domElement.style.height = h + 'px';
-    if (camera) {
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+    if (!s || s < 1) return;
+    renderer.setSize(s, s, false);
+    renderer.domElement.style.width = s + 'px';
+    renderer.domElement.style.height = s + 'px';
+    camera.aspect = 1;
+    camera.updateProjectionMatrix();
+    if (ladder) ladder.skip(SETTLE.resize);
+  }
+  window.resize3DView = function () { if (state === 'ready') resize3D(); };
+
+  // ── Cameras ──────────────────────────────────────────────────────────────
+  function applyPose(p) {
+    camera.position.set(p.position.x, p.position.y, p.position.z);
+    camera.lookAt(p.target.x, p.target.y, p.target.z);
+    lastTarget = { x: p.target.x, y: p.target.y, z: p.target.z };
+    if (p.fov && camera.fov !== p.fov) { camera.fov = p.fov; camera.updateProjectionMatrix(); }
+  }
+  function orbitHome() {
+    if (!camera) return;
+    applyPose(ORBIT_HOME);
+    if (controls) { controls.target.set(ORBIT_HOME.target.x, ORBIT_HOME.target.y, ORBIT_HOME.target.z); controls.update(); }
+  }
+  function syncCameraButtons() {
+    document.querySelectorAll('.cam-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-cam') === camMode); });
+    var group = document.getElementById('cam-toggle');
+    if (group) group.hidden = viewMode !== '3d';
+  }
+  window.setCameraMode = function (m) {
+    if (CAM_MODES.indexOf(m) === -1) return;
+    if (camera && camMode === 'orbit' && m !== 'orbit' && controls) {
+      orbitSaved = { position: camera.position.clone(), target: controls.target.clone() };
+    }
+    camMode = m;
+    chaseState = driverState = null;
+    if (camera && m === 'orbit') {
+      if (orbitSaved) {
+        applyPose({ position: orbitSaved.position, target: orbitSaved.target, fov: ORBIT_HOME.fov });
+        controls.target.copy(orbitSaved.target);
+        controls.update();
+      } else orbitHome();
+    }
+    if (controls) controls.enabled = viewMode === '3d' && m === 'orbit';
+    syncCameraButtons();
+  };
+  window.cycleCameraMode = function () {
+    if (viewMode !== '3d') return;
+    window.setCameraMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]);
+  };
+
+  function updateCamera(dt) {
+    var ov = window.RT_3D_CAMERA_OVERRIDE;
+    var wantFog = !(ov && ov.noFog);
+    if ((scene.fog === fog) !== wantFog) scene.fog = wantFog ? fog : null;
+    if (ov && ov.position && ov.target) {
+      if (controls) controls.enabled = false;
+      applyPose({ position: ov.position, target: ov.target, fov: ov.fov || camera.fov });
+      return;
+    }
+    if (camMode === 'orbit') {
+      if (controls) { controls.enabled = viewMode === '3d'; controls.update(); lastTarget = { x: controls.target.x, y: controls.target.y, z: controls.target.z }; }
+      if (camera.fov !== ORBIT_HOME.fov) { camera.fov = ORBIT_HOME.fov; camera.updateProjectionMatrix(); }
+      return;
+    }
+    var pose = { x: bot.x * FT, z: -bot.y * FT, hdg: bot.hdg };
+    if (camMode === 'chase') {
+      var c = FM.chasePose(pose, chaseState, dt);
+      chaseState = c.state;
+      applyPose(c);
+    } else {
+      var d = FM.driverStationPose(alliance, pose, driverState, dt);
+      driverState = d.state;
+      applyPose(d);
     }
   }
 
-  // ── Field ────────────────────────────────────────────────────────────────
-  function createField() {
-    // Ground plane with field texture
-    var geo = new THREE.PlaneGeometry(FIELD, FIELD);
+  // ── Level overlay ────────────────────────────────────────────────────────
+  // Reads levels.js state only (appMode, lvl, getLevelDef, posAtT, ghostHeadingAtT).
+  function updateOverlay(now) {
+    var on = typeof appMode !== 'undefined' && appMode === 'levels' && typeof lvl !== 'undefined' &&
+             lvl.phase !== 'select' && lvl.id !== null && typeof getLevelDef === 'function';
+    var def = on ? getLevelDef() : null;
+    var key = def ? String(def.id) : '';
+    if (key !== overlayKey) {
+      if (overlay) { scene.remove(overlay.group); overlay.dispose(); overlay = null; }
+      overlayKey = key;
+      if (def) {
+        var tol = typeof LVL_ACC_TOL === 'number' ? LVL_ACC_TOL : undefined;
+        var cpr = typeof LVL_CP_RADIUS === 'number' ? LVL_CP_RADIUS : undefined;
+        overlay = FM.buildLevelOverlay(THREE, palette, FM.levelOverlaySpec(def, tol, cpr));
+        scene.add(overlay.group);
+      }
+    }
+    if (!overlay) return;
+    overlay.setProgress(lvl.nextCp);
+    overlay.pulse(now / 1000);
+    if (lvl.phase === 'attempt' && typeof posAtT === 'function') {
+      var gp = posAtT(def.path, lvl.ghostT);
+      var gh = typeof ghostHeadingAtT === 'function' ? ghostHeadingAtT(def.path, lvl.ghostT) : 0;
+      overlay.setGhost({ x: gp.x * FT, z: -gp.y * FT, hdg: gh }, robotSize());
+    } else overlay.setGhost(null);
+  }
 
-    var mat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9, metalness: 0 });
+  // ── 2D / 3D ──────────────────────────────────────────────────────────────
+  function syncViewButtons(mode) {
+    document.querySelectorAll('.view-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-mode') === mode); });
+  }
 
-    // Reuse fieldImg loaded by field.js (global const, accessible by name)
-    try {
-      if (typeof fieldImg !== 'undefined') {
-        if (fieldImg.complete && fieldImg.naturalWidth > 0) {
-          var tex = new THREE.Texture(fieldImg);
-          tex.needsUpdate = true;
-          mat.map = tex;
-          mat.color.set(0xffffff);
-          mat.needsUpdate = true;
-        } else {
-          fieldImg.addEventListener('load', function () {
-            var t = new THREE.Texture(fieldImg);
-            t.needsUpdate = true;
-            mat.map = t;
-            mat.color.set(0xffffff);
-            mat.needsUpdate = true;
-          });
+  function show2D() {
+    var c2d = document.getElementById('c');
+    if (c2d) {
+      c2d.style.display = 'block';
+      var fieldWrap = c2d.parentElement;
+      fieldWrap.style.border = '';
+      fieldWrap.style.outline = '';
+      fieldWrap.style.boxShadow = '';
+      for (var el = fieldWrap; el && el !== document.body; el = el.parentElement) {
+        if (el.dataset.origOverflow !== undefined) {
+          el.style.overflow = el.dataset.origOverflow;
+          delete el.dataset.origOverflow;
         }
       }
-    } catch (e) { /* fieldImg not available, use gray fallback */ }
-
-    var plane = new THREE.Mesh(geo, mat);
-    plane.rotation.x = -Math.PI / 2; // lay flat, face up
-    plane.receiveShadow = true;
-    scene.add(plane);
-
-    // Raised border walls (2-inch / 2-unit height)
-    var bH = 2;
-    var bMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.7 });
-
-    // North & South walls
-    var nsGeo = new THREE.BoxGeometry(FIELD + 2, bH, 1);
-    [-HALF, HALF].forEach(function (z) {
-      var w = new THREE.Mesh(nsGeo, bMat);
-      w.position.set(0, bH / 2, z);
-      w.castShadow = true;
-      scene.add(w);
-    });
-    // East & West walls
-    var ewGeo = new THREE.BoxGeometry(1, bH, FIELD + 2);
-    [-HALF, HALF].forEach(function (x) {
-      var w = new THREE.Mesh(ewGeo, bMat);
-      w.position.set(x, bH / 2, 0);
-      w.castShadow = true;
-      scene.add(w);
-    });
-
-    // Field element boxes (semi-transparent burgundy), as tall as the element
-    var zoneMat = new THREE.MeshStandardMaterial({
-      color: 0x800020, transparent: true, opacity: 0.15, roughness: 0.5
-    });
-
-    if (typeof COLLISION_ZONES !== 'undefined') {
-      COLLISION_ZONES.forEach(function (z) {
-        var zH = z.height || 6;
-        var g = new THREE.BoxGeometry(z.w * SCALE, zH, z.h * SCALE);
-        var m = new THREE.Mesh(g, zoneMat);
-        m.position.set(z.x * SCALE, zH / 2, -z.y * SCALE);
-        scene.add(m);
-      });
     }
+    if (renderer) renderer.domElement.style.display = 'none';
+    if (controls) controls.enabled = false;
+    viewMode = '2d';
+    window.view3dMode = '2d';
+    syncViewButtons('2d');
+    syncCameraButtons();
   }
 
-  // ── Default Robot Model ──────────────────────────────────────────────────
-  function createDefaultRobot() {
-    robotGroup = new THREE.Group();
-
-    // Body
-    var bodyGeo = new THREE.BoxGeometry(ROBOT_W, ROBOT_H, ROBOT_D);
-    var bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 });
-    var body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.position.y = ROBOT_H / 2;
-    body.castShadow = true;
-    robotGroup.add(body);
-    defaultParts.push(body);
-
-    // Wireframe overlay (burgundy accent)
-    var wireGeo = new THREE.BoxGeometry(ROBOT_W + 0.3, ROBOT_H + 0.3, ROBOT_D + 0.3);
-    var wireMat = new THREE.MeshBasicMaterial({ color: 0x800020, wireframe: true });
-    var wire = new THREE.Mesh(wireGeo, wireMat);
-    wire.position.y = ROBOT_H / 2;
-    robotGroup.add(wire);
-    defaultParts.push(wire);
-
-    // Front indicator triangle on top (points toward local -Z = forward/north)
-    var triShape = new THREE.Shape();
-    triShape.moveTo(-3, 0);
-    triShape.lineTo(3, 0);
-    triShape.lineTo(0, 5);   // tip at +Y → after rotation becomes -Z (forward)
-    triShape.lineTo(-3, 0);
-    var triGeo = new THREE.ShapeGeometry(triShape);
-    var triMat = new THREE.MeshBasicMaterial({ color: 0x800020, side: THREE.DoubleSide });
-    var tri = new THREE.Mesh(triGeo, triMat);
-    tri.rotation.x = -Math.PI / 2;
-    tri.position.set(0, ROBOT_H + 0.2, 0);
-    robotGroup.add(tri);
-    defaultParts.push(tri);
-
-    // Four mecanum wheels (cylinders at corners)
-    var wheelGeo = new THREE.CylinderGeometry(2, 2, 1.5, 12);
-    var wheelMat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.4 });
-    var off = ROBOT_W / 2 - 2;
-    [[-off, 2, -off], [off, 2, -off], [-off, 2, off], [off, 2, off]].forEach(function (pos) {
-      var wh = new THREE.Mesh(wheelGeo, wheelMat);
-      wh.rotation.z = Math.PI / 2;
-      wh.position.set(pos[0], pos[1], pos[2]);
-      wh.castShadow = true;
-      robotGroup.add(wh);
-      defaultParts.push(wh);
-    });
-
-    scene.add(robotGroup);
+  function show3D() {
+    var c2d = document.getElementById('c');
+    var fieldWrap = c2d.parentElement;
+    c2d.style.display = 'none';
+    fieldWrap.style.border = 'none';
+    fieldWrap.style.outline = 'none';
+    fieldWrap.style.boxShadow = 'none';
+    // overflow: visible on every ancestor so nothing clips the canvas (css/teleop.css header)
+    for (var el = fieldWrap; el && el !== document.body; el = el.parentElement) {
+      if (getComputedStyle(el).overflow !== 'visible') {
+        el.dataset.origOverflow = el.style.overflow;
+        el.style.overflow = 'visible';
+      }
+    }
+    viewMode = '3d';
+    window.view3dMode = '3d';
+    resize3D();
+    renderer.domElement.style.display = 'block';
+    chaseState = driverState = null;
+    if (camMode === 'orbit') orbitHome();
+    if (controls) controls.enabled = camMode === 'orbit';
+    lastTs = 0;
+    if (ladder) ladder.skip(SETTLE.enter);
+    syncViewButtons('3d');
+    syncCameraButtons();
   }
 
-  // ── STL Upload ───────────────────────────────────────────────────────────
+  // Returns true when the requested view is showing.
+  window.setViewMode = function (mode) {
+    mode = mode === '2d' ? '2d' : '3d';
+    if (mode === '3d') {
+      if (contextLost) { showStatus(MSG.lost, 9000); return false; }
+      if (!init3D()) { showStatus(unavailableMsg, 9000); return false; }
+    }
+    if (mode === viewMode) return true;
+    if (mode === '2d') show2D(); else show3D();
+    return true;
+  };
+  window.toggleViewMode = function () { return window.setViewMode(viewMode === '3d' ? '2d' : '3d'); };
+
+  // Double-click on the 3D button puts the orbit camera back.
+  document.addEventListener('dblclick', function (e) {
+    var b = e.target.closest && e.target.closest('.view-btn[data-mode="3d"]');
+    if (b && viewMode === '3d' && camMode === 'orbit') orbitHome();
+  });
+
+  // Reset [R] (js/teleop/input.js): the orbit camera goes home, the others snap.
+  window.reset3DCamera = function () {
+    if (state !== 'ready' || viewMode !== '3d') return;
+    chaseState = driverState = null;
+    if (camMode === 'orbit') orbitHome();
+  };
+
+  // ── Context loss ─────────────────────────────────────────────────────────
+  function onContextLost(e) {
+    e.preventDefault();          // let the browser restore it
+    contextLost = true;
+    setButtonDisabled('3D view paused: the graphics context was lost');
+    if (viewMode === '3d') show2D();
+    showStatus(MSG.lost, 9000);
+  }
+  function onContextRestored() {
+    contextLost = false;
+    // three re-creates its GL state on restore; textures re-upload on the next draw
+    if (fieldMat && fieldMat.map) fieldMat.map.needsUpdate = true;
+    if (lights.key && lights.key.shadow.map) { lights.key.shadow.map.dispose(); lights.key.shadow.map = null; }
+    if (state === 'ready') setButtonDisabled(null);
+    showStatus(MSG.back, 5000);
+  }
+
+  // ── Per frame (called from ui.js's loop with the rAF timestamp) ─────────
+  window.update3DView = function (ts) {
+    if (viewMode !== '3d' || state !== 'ready' || contextLost) return;
+    var now = typeof ts === 'number' ? ts : performance.now();
+    var interval = lastTs ? now - lastTs : 0;
+    var dt = lastTs ? Math.min(0.1, interval / 1000) : 0;
+    lastTs = now;
+    if (interval > 0) { record(interval); feedLadder(interval); }
+
+    syncRobotSize();
+    robotRoot.position.set(bot.x * FT, 0, -bot.y * FT);
+    robotRoot.rotation.y = -bot.hdg * Math.PI / 180;
+    var w = FM.wheelSpeeds(bot, cfg, typeof STRAFE_EFF === 'number' ? STRAFE_EFF : 1);
+    FM.WHEEL_IDS.forEach(function (id) { wheelAngles[id] += FM.wheelStep(w[id], dt); });
+    if (robotModel && robotModel.group.visible) robotModel.setWheelAngles(wheelAngles);
+
+    updateOverlay(now);
+    updateCamera(dt);
+    renderer.render(scene, camera);
+  };
+
+  // ── STL robot model ──────────────────────────────────────────────────────
+  // Cached for this tab only (sessionStorage rt-stl-model; not student data, not
+  // exported, AUDIT.md), and only once the model has been accepted.
+  var STL_KEY = 'rt-stl-model';
+  var STL_MAX_BYTES = 10 * 1024 * 1024, STL_MAX_CACHE = 2500000;
+
   window.uploadSTL = function () {
     var input = document.createElement('input');
     input.type = 'file';
     input.accept = '.stl';
     input.onchange = function (e) {
-      var file = e.target.files[0];
+      var file = e.target.files && e.target.files[0];
       if (!file) return;
-      if (file.size > 10 * 1024 * 1024) {
-        alert('STL file must be under 10 MB. Please simplify your model.');
-        return;
-      }
+      if (file.size > STL_MAX_BYTES) { showStatus('STL file must be under 10 MB. Simplify the model and try again.', 9000); return; }
       var reader = new FileReader();
       reader.onload = function (evt) {
         var buf = evt.target.result;
-        if (!is3DInit) init3D();
-        applySTL(buf);
-        // Cache for this tab only (sessionStorage, key rt-stl-model). Not student data; not exported.
-        // Skipped for large models so the tab's storage stays free for progress.
-        try {
-          var bytes = new Uint8Array(buf);
-          var bin = '';
-          for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-          var b64 = btoa(bin);
-          if (b64.length <= 2500000) {
-            sessionStorage.setItem('rt-stl-model', b64);
-          } else {
-            console.info('STL not cached for this tab: model is too large. It stays loaded until you reload.');
-          }
-        } catch (err) {
-          console.warn('Could not cache STL:', err.message);
-        }
+        if (!init3D()) { showStatus(unavailableMsg, 9000); return; }
+        var r = applySTL(buf);
+        if (!r.ok) { showStatus('Robot model not loaded: ' + r.message, 9000); return; }
+        cacheSTL(buf);
+        if (r.warn) showStatus('This model has ' + r.faces.toLocaleString() + ' triangles; the 3D view may slow down.', 9000);
       };
       reader.readAsArrayBuffer(file);
     };
     input.click();
   };
 
-  function applySTL(buffer) {
-    var loader = new THREE.STLLoader();
-    var geometry;
+  function cacheSTL(buf) {
     try {
-      geometry = loader.parse(buffer);
+      var bytes = new Uint8Array(buf), bin = '';
+      for (var i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+      var b64 = btoa(bin);
+      if (b64.length <= STL_MAX_CACHE) sessionStorage.setItem(STL_KEY, b64);
+      else console.info('STL not cached for this tab: model is too large. It stays loaded until you reload.');
     } catch (err) {
-      console.error('STL parse failed:', err);
-      alert('Failed to load STL file. The file may be corrupted.');
-      return;
+      console.warn('Could not cache STL:', err.message);
     }
+  }
+  function forgetSTL() { try { sessionStorage.removeItem(STL_KEY); } catch (e) { /* ignore */ } }
 
-    var faceCount = geometry.attributes.position.count / 3;
-    if (faceCount > 100000) {
-      alert('STL model has too many faces (' + faceCount + '). Maximum is 100,000. Please simplify your model.');
-      return;
-    }
-    if (faceCount > 50000) {
-      alert('Warning: This model has ' + faceCount + ' faces. Performance may be affected.');
-    }
-
-    // Auto-scale to fit within 18×18×18 bounding box
-    geometry.computeBoundingBox();
-    var size = new THREE.Vector3();
-    geometry.boundingBox.getSize(size);
-    var maxDim = Math.max(size.x, size.y, size.z);
-    if (maxDim > 0) {
-      var s = ROBOT_W / maxDim;
-      geometry.scale(s, s, s);
-    }
-
-    // Center horizontally, sit on ground
-    geometry.computeBoundingBox();
-    var center = new THREE.Vector3();
-    geometry.boundingBox.getCenter(center);
-    geometry.translate(-center.x, -geometry.boundingBox.min.y, -center.z);
-
-    var mat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.3 });
-
-    // Remove old STL
-    if (stlMesh) {
-      robotGroup.remove(stlMesh);
-      stlMesh.geometry.dispose();
-      stlMesh.material.dispose();
-    }
-
-    stlMesh = new THREE.Mesh(geometry, mat);
+  // { ok, faces, warn } or { ok: false, message }. Nothing changes on a rejected file.
+  function applySTL(buffer) {
+    var r = FM.parseSTL(THREE, buffer);
+    if (!r.ok) return r;
+    var geometry = FM.fitSTL(THREE, r.geometry, stlBaseSize);
+    if (stlMesh) { robotRoot.remove(stlMesh); stlMesh.geometry.dispose(); }
+    stlMesh = new THREE.Mesh(geometry, palette.material('stl'));
+    stlMesh.name = 'stl-robot';
     stlMesh.castShadow = true;
-    robotGroup.add(stlMesh);
-
-    // Hide default robot parts
-    defaultParts.forEach(function (p) { p.visible = false; });
-
+    stlMesh.scale.setScalar(robotSize() / stlBaseSize);
+    robotRoot.add(stlMesh);
+    if (robotModel) robotModel.group.visible = false;
     var btn = document.getElementById('stl-remove-btn');
     if (btn) btn.style.display = 'inline-block';
+    return r;
   }
 
   window.removeSTL = function () {
     if (stlMesh) {
-      robotGroup.remove(stlMesh);
+      robotRoot.remove(stlMesh);
       stlMesh.geometry.dispose();
-      stlMesh.material.dispose();
       stlMesh = null;
     }
-    defaultParts.forEach(function (p) { p.visible = true; });
-    try { sessionStorage.removeItem('rt-stl-model'); } catch (e) { /* ignore */ }
+    if (robotModel) robotModel.group.visible = true;
+    forgetSTL();
     var btn = document.getElementById('stl-remove-btn');
     if (btn) btn.style.display = 'none';
   };
 
   function loadSavedSTL() {
+    var b64 = null;
+    try { b64 = sessionStorage.getItem(STL_KEY); } catch (e) { return; }
+    if (!b64) return;
+    var r;
     try {
-      var b64 = sessionStorage.getItem('rt-stl-model');
-      if (!b64) return;
       var raw = atob(b64);
-      var buf = new ArrayBuffer(raw.length);
-      var view = new Uint8Array(buf);
+      var view = new Uint8Array(raw.length);
       for (var i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
-      applySTL(buf);
+      r = applySTL(view.buffer);
     } catch (e) {
-      console.warn('Could not restore saved STL:', e.message);
+      r = { ok: false, message: e.message };
+    }
+    if (!r.ok) {
+      forgetSTL();
+      console.warn('Saved STL could not be restored and was removed:', r.message);
     }
   }
 
-  // ── Default 3D camera position (90-degree, right side of field) ─────
-  var DEFAULT_CAM_POS = { x: 130, y: 90, z: 0 };
-  var DEFAULT_CAM_TARGET = { x: 0, y: 0, z: 0 };
-
-  function resetCameraTo3DDefault() {
-    if (!camera) return;
-    camera.fov = 65;
-    camera.far = 2000;
-    camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
-    camera.lookAt(DEFAULT_CAM_TARGET.x, DEFAULT_CAM_TARGET.y, DEFAULT_CAM_TARGET.z);
-    camera.updateProjectionMatrix();
-    if (controls) {
-      controls.target.set(DEFAULT_CAM_TARGET.x, DEFAULT_CAM_TARGET.y, DEFAULT_CAM_TARGET.z);
-      controls.update();
-    }
+  // ── Read-only summary for tests ──────────────────────────────────────────
+  function hexOf(color, fromLinear) {
+    var c = color.clone();
+    if (fromLinear) c.convertLinearToSRGB();
+    return '#' + c.getHexString();
   }
-
-  // ── View Mode Switching (2D / 3D only) ─────────────────────────────────
-  window.setViewMode = function (mode) {
-    // Normalize: anything other than '2d' is '3d'
-    if (mode !== '2d') mode = '3d';
-    if (mode === viewMode) return;
-    if (mode === '3d' && !is3DInit) init3D();
-
-    // Update pill buttons
-    document.querySelectorAll('.view-btn').forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-mode') === mode);
-    });
-
-    var c2d = document.getElementById('c');
-    var fieldWrap = c2d.parentElement; // #field-wrap
-
-    if (mode === '2d') {
-      // Show 2D, hide 3D, restore parent styles
-      c2d.style.display = 'block';
-      if (renderer) renderer.domElement.style.display = 'none';
-      fieldWrap.style.border = '';
-      fieldWrap.style.outline = '';
-      fieldWrap.style.boxShadow = '';
-
-      // Restore overflow on ancestors
-      var el = fieldWrap;
-      while (el && el !== document.body) {
-        if (el.dataset.origOverflow !== undefined) {
-          el.style.overflow = el.dataset.origOverflow;
-          delete el.dataset.origOverflow;
-        }
-        el = el.parentElement;
-      }
-
-      if (controls) controls.enabled = false;
-      console.log('[3D] Switched to 2D view');
-    } else {
-      // Capture 2D canvas size BEFORE hiding it
-      var w = (typeof cvsSize === 'number') ? cvsSize : c2d.width;   // CSS px (field.js)
-      var h = w;
-
-      // Hide 2D canvas and parent border, show 3D canvas in its exact place
-      c2d.style.display = 'none';
-      fieldWrap.style.border = 'none';
-      fieldWrap.style.outline = 'none';
-      fieldWrap.style.boxShadow = 'none';
-
-      // Set overflow:visible on all ancestors to prevent clipping
-      var el = fieldWrap;
-      while (el && el !== document.body) {
-        var computed = getComputedStyle(el).overflow;
-        if (computed !== 'visible') {
-          el.dataset.origOverflow = el.style.overflow;
-          el.style.overflow = 'visible';
-        }
-        el = el.parentElement;
-      }
-
-      renderer.setSize(w, h, false);
-      renderer.domElement.style.width = w + 'px';
-      renderer.domElement.style.height = h + 'px';
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.domElement.style.display = 'block';
-
-      // Set camera to default 90-degree position and enable orbit controls
-      resetCameraTo3DDefault();
-      if (controls) controls.enabled = true;
-
-      console.log('[3D] Switched to 3D view, size:', w, 'x', h);
-    }
-
-    viewMode = mode;
-    window.view3dMode = mode;
-  };
-
-  // ── Double-click 3D button resets camera to default position ──────────
-  document.addEventListener('dblclick', function (e) {
-    var btn = e.target.closest('.view-btn[data-mode="3d"]');
-    if (btn && viewMode === '3d') {
-      resetCameraTo3DDefault();
-    }
-  });
-
-  // ── Per-Frame Update (called from ui.js loop) ───────────────────────────
-  window.update3DView = function () {
-    if (viewMode === '2d' || !is3DInit || !renderer) return;
-
-    var t0 = performance.now();
-
-    // Map 2D physics → 3D world
-    // 2D: bot.x, bot.y in feet, origin center, +X right, +Y up (north)
-    // 3D: X right, Y up, Z = -fieldY (south positive)
-    var x3D = bot.x * SCALE;
-    var z3D = -bot.y * SCALE;
-    var heading = -bot.hdg * Math.PI / 180;
-
-    // Robot position & rotation
-    robotGroup.position.set(x3D, 0, z3D);
-    robotGroup.rotation.y = heading;
-
-    // Camera — orbit controls handle all camera movement
-    if (viewMode === '3d' && controls && controls.enabled) {
-      controls.update();
-    }
-
+  function meshCount(obj) { var n = 0; if (obj) obj.traverse(function (o) { if (o.isMesh) n++; }); return n; }
+  function rounded(v) { return { x: Math.round(v.x * 10) / 10, y: Math.round(v.y * 10) / 10, z: Math.round(v.z * 10) / 10 }; }
+  function samplePixels() {
     renderer.render(scene, camera);
-
-    // Performance guard: reduce shadow quality if frames are slow
-    var frameTime = performance.now() - t0;
-    if (frameTime > 20 && !perfWarned && renderer.shadowMap.enabled) {
-      renderer.shadowMap.type = THREE.BasicShadowMap;
-      renderer.shadowMap.needsUpdate = true;
-      perfWarned = true;
+    var gl = renderer.getContext();
+    var w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4);
+    var bg = [scene.background.r, scene.background.g, scene.background.b].map(function (v) { return Math.round(v * 255); });
+    var differ = 0, n = 0;
+    for (var i = 1; i <= 8; i++) {
+      for (var j = 1; j <= 8; j++) {
+        gl.readPixels(Math.floor(w * i / 9), Math.floor(h * j / 9), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        n++;
+        if (Math.abs(px[0] - bg[0]) + Math.abs(px[1] - bg[1]) + Math.abs(px[2] - bg[2]) > 24) differ++;
+      }
     }
-  };
-
-  // ── Resize (called from ui.js after 2D canvas resize) ───────────────────
-  window.resize3DView = function () {
-    if (is3DInit) resize3D();
-  };
-
-  // ── Reset 3D camera (called from resetRobot in input.js) ────────────────
-  window.reset3DCamera = function () {
-    if (viewMode === '3d' && is3DInit) {
-      resetCameraTo3DDefault();
-    }
-  };
-
-  // ── Theme Sync ───────────────────────────────────────────────────────────
-  // --bg is a plain hex in css/global.css for both themes; THREE.Color parses it.
-  function sceneBackground() {
-    var v = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-    return v || '#0f2247';
+    gl.readPixels(w >> 1, h >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return { samples: n, differ: differ, centre: [px[0], px[1], px[2]], background: bg };
   }
-  window.addEventListener('rt-themechange', function () {
-    if (!scene) return;
-    scene.background.set(sceneBackground());
-    if (scene.fog) scene.fog.color.set(sceneBackground());
+
+  window.RT3D = Object.freeze({
+    stats: function (opts) {
+      var out = {
+        state: state, contextLost: contextLost, viewMode: viewMode, camera: camMode,
+        alliance: alliance, tier: tier, unavailable: state === 'unavailable' ? unavailableMsg : null
+      };
+      if (state !== 'ready') return out;
+      var mat = function (role) { return hexOf(palette.material(role).color, true); };
+      out.pixelRatio = renderer.getPixelRatio();
+      out.shadows = renderer.shadowMap.enabled ? (renderer.shadowMap.type === THREE.BasicShadowMap ? 'basic' : 'soft') : 'off';
+      out.shadowMapSize = renderer.shadowMap.enabled ? lights.key.shadow.mapSize.x : 0;
+      out.rollers = !!(robotModel && robotModel.rollersShown);
+      out.robotSize = robotModel ? robotModel.size : null;
+      out.stl = !!stlMesh;
+      out.meshes = { robot: robotModel ? robotModel.meshCount() : 0, field: meshCount(fieldGroup), overlay: overlay ? overlay.meshCount() : 0, scene: meshCount(scene) };
+      out.instancedRollers = robotModel ? robotModel.rollers.count : 0;
+      out.wheelAngles = { fl: wheelAngles.fl, fr: wheelAngles.fr, bl: wheelAngles.bl, br: wheelAngles.br };
+      out.colours = {
+        background: hexOf(scene.background, false), fog: hexOf(fog.color, false),
+        chassis: mat('chassis'), hiveCellRed: mat('hiveCellRed'), hiveCellBlue: mat('hiveCellBlue'),
+        flower: mat('flower'), wall: mat('wall'), path: mat('path'),
+        bumper: robotModel && robotModel.bumper ? hexOf(robotModel.bumper.children.length ? robotModel.bumper.children[0].material.color : robotModel.bumper.material.color, true) : null,
+        keyLight: hexOf(lights.key.color, true), skyLight: hexOf(lights.hemi.color, true)
+      };
+      out.cameraPosition = rounded(camera.position);
+      out.cameraTarget = lastTarget ? rounded(lastTarget) : null;
+      out.fov = camera.fov;
+      out.overlay = overlay ? { level: overlay.spec.id, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible } : null;
+      out.frames = {};
+      Object.keys(frames).forEach(function (k) {
+        var a = frames[k];
+        out.frames[k] = { n: a.length, p50: FM.percentile(a, 0.5), p90: FM.percentile(a, 0.9) };
+      });
+      out.ladder = { changes: ladder.changes.slice(), floor: ladder.floor, pinned: typeof window.RT_3D_PIN_TIER === 'number' };
+      if (opts && opts.pixels) out.pixels = samplePixels();
+      return out;
+    }
   });
 })();

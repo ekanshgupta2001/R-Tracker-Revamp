@@ -53,7 +53,7 @@ function loop(ts) {
   drawLevelOverlay();
   drawRobot();
 
-  if (typeof update3DView === 'function') update3DView();
+  if (typeof update3DView === 'function') update3DView(ts);
 
   if (appMode === 'freedrive') renderUI();
   else                         renderLevelsHud();
@@ -110,10 +110,10 @@ hydrateCompletedLevels();
 })();
 
 // Toggle buttons tell assistive tech their state: aria-pressed mirrors .active
-// wherever a script flips it (setDrive, setMode, setViewMode, switchMode, the
-// report tabs).
+// wherever a script flips it (setDrive, setMode, setViewMode, setCameraMode,
+// setAlliance, switchMode, the report tabs).
 (function syncPressedStates() {
-  const els = document.querySelectorAll('#mode-tabs .mode-tab, #btn-mec, #btn-tank, #btn-fc, #btn-rc, .view-btn, .an-tab');
+  const els = document.querySelectorAll('#mode-tabs .mode-tab, #btn-mec, #btn-tank, #btn-fc, #btn-rc, .view-btn, .cam-btn, #btn-red, #btn-blue, .an-tab');
   const sync = el => el.setAttribute('aria-pressed', String(el.classList.contains('active')));
   els.forEach(sync);
   const mo = new MutationObserver(recs => recs.forEach(r => sync(r.target)));

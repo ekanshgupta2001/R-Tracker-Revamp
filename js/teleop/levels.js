@@ -566,7 +566,7 @@ function switchMode(mode) {
     if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
     lvl.phase = 'select'; lvl.id = null; lvl.style = null;
   }
-  resize();
+  if (typeof relayout === 'function') relayout(); else resize();   // the 2D field and the 3D view (ui.js)
 }
 
 function renderLevelsSidebar() {
