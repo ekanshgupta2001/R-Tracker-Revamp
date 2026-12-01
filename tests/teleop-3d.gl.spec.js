@@ -26,14 +26,10 @@ async function openTeleop(page) {
 async function open3D(page) {
   await page.evaluate(() => { document.activeElement && document.activeElement.blur(); setViewMode('3d'); });
   await page.waitForFunction(() => RT3D.stats().state === 'ready' && RT3D.stats().viewMode === '3d');
-  await page.waitForTimeout(300);
+  // the first frames compile the shaders (slow in software WebGL): wait until frames flow
+  await page.waitForFunction(() => Object.values(RT3D.stats().frames || {}).reduce((n, f) => n + f.n, 0) >= 8, null, { timeout: 20000 });
 }
 const stats = (page, opts) => page.evaluate(o => RT3D.stats(o), opts || {});
-async function hold(page, key, ms) {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(key);
-}
 
 test.describe('3D view (WebGL)', () => {
   test.beforeEach(async ({ page }) => {
@@ -101,11 +97,15 @@ test.describe('3D view (WebGL)', () => {
 
   test('wheels turn the right way: forward, strafe right, turn right', async ({ page }) => {
     await open3D(page);
+    // Hold the key until some wheel has turned a full radian (however slowly software WebGL
+    // draws), then compare every wheel's turn with drive.js's pattern for that key.
     const run = async key => {
       await page.keyboard.press('KeyR');
       await page.waitForTimeout(150);
       const a = (await stats(page)).wheelAngles;
-      await hold(page, key, 700);
+      await page.keyboard.down(key);
+      await page.waitForFunction(a0 => { const w = RT3D.stats().wheelAngles; return Object.keys(a0).some(k => Math.abs(w[k] - a0[k]) > 1); }, a, { timeout: 15000 });
+      await page.keyboard.up(key);
       const b = (await stats(page)).wheelAngles;
       return Object.fromEntries(Object.keys(a).map(k => [k, b[k] - a[k]]));
     };
