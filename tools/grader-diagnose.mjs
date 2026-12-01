@@ -22,7 +22,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const read = f => fs.readFileSync(path.resolve(ROOT, f), 'utf8');   // absolute paths pass through
 
 const sandbox = { window: {}, console };
 sandbox.window.window = sandbox.window;
