@@ -253,9 +253,51 @@ test('chase camera sits behind and above the robot and follows its heading', () 
   assert.ok(step.state.h > 0 && step.state.h < Math.PI / 2 * 0.2, 'turns gradually');
   for (let i = 0; i < 300; i++) st = FM.chasePose({ x: 0, z: 0, hdg: 90 }, st, 1 / 60).state;
   near(st.h, Math.PI / 2, 1e-3, 'settles on the heading');
-  // near a wall the camera stays inside the field and rises
-  const w = FM.chasePose({ x: 0, z: 60, hdg: 0 }, null, 0);
-  assert.ok(w.position.z <= FM.CHASE.inside + 1e-9 && w.position.y > FM.CHASE.up, 'pulled in and raised: ' + JSON.stringify(w.position));
+  // at the spawn by the south wall it stands outside the field, high enough to look over
+  // the 12 in wall at the robot and ahead: a forward view, not a top-down one
+  const sp = FM.chasePose({ x: -42, z: 54, hdg: 0 }, null, 0);
+  assert.ok(sp.position.z > 72 && sp.position.z <= FM.CHASE.outside, 'behind the wall: ' + JSON.stringify(sp.position));
+  const pitch = Math.atan2(sp.position.y - sp.target.y, Math.hypot(sp.position.x - sp.target.x, sp.position.z - sp.target.z)) * 180 / Math.PI;
+  assert.ok(pitch < 30, 'looks forward, pitch ' + pitch.toFixed(1) + '°');
+  const overWall = sp.position.y * (72 - 54) / (sp.position.z - 54);   // sight line to the robot's centre, at the wall
+  assert.ok(overWall > 12, 'sees the robot over the wall: ' + overWall.toFixed(1));
+  // over a field element it rises clear of its top
+  const hive = ZONES.find(z => /HIVE/.test(z.name));
+  const over = FM.chasePose({ x: 0, z: -40, hdg: 0 }, null, 0, [FM.zoneBox(hive)]);
+  assert.ok(over.position.y >= hive.height + FM.CHASE.clear - 1e-9, 'above the HIVE: ' + over.position.y);
+  assert.equal(FM.chasePose({ x: -48, z: 40, hdg: 0 }, null, 0, [FM.zoneBox(hive)]).position.y, FM.CHASE.up, 'not raised elsewhere');
+});
+
+// Sight lines from the chase camera, in the robot's frame (x right, z forward = −z world).
+function sightHeightAt(cam, point, zAt) {
+  // height of the segment camera → point where it crosses robot-frame z = zAt (z is "behind" positive here)
+  const t = (zAt - point.z) / (cam.z - point.z);
+  return point.y + t * (cam.y - point.y);
+}
+
+test('chase framing: the whole robot, two tiles ahead and the next checkpoint are in view; the uprights hide nothing ahead', () => {
+  const spec = FM.robotSpec(18);
+  const p = FM.chasePose({ x: 0, z: 0, hdg: 0 }, null, 0);
+  const cam = new THREE.PerspectiveCamera(p.fov, 1, 1, 3000);       // the 3D canvas is square at every size
+  cam.position.set(p.position.x, p.position.y, p.position.z);
+  cam.lookAt(p.target.x, p.target.y, p.target.z);
+  cam.updateMatrixWorld();
+  const inView = (x, y, z, m = 0.95) => { const v = new THREE.Vector3(x, y, z).project(cam); return Math.abs(v.x) <= m && Math.abs(v.y) <= m && v.z < 1; };
+  for (const [x, z] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) {
+    assert.ok(inView(x, 0, z), `robot corner ${x},${z} on the tiles`);
+    assert.ok(inView(x, 14, z), `robot corner ${x},${z} at the top`);
+  }
+  assert.ok(inView(0, 0, -48 - 9), 'two tiles ahead of the bumper');
+  assert.ok(inView(0, 0, -96) && inView(0, FM.TARGET.height, -96), 'a checkpoint 8 ft ahead, pillar and halo');
+  // the uprights stand at the back corners; ground further than 18 in ahead in their lanes is never behind them
+  const up = spec.parts.find(q => q.name === 'upright-left');
+  const camLocal = { y: p.position.y, z: p.position.z };              // robot at the origin facing −z
+  for (const ahead of [18, 24, 48, 96]) {
+    const h = sightHeightAt(camLocal, { y: 0, z: -ahead }, up.max[2]);
+    assert.ok(h > up.max[1], `ground ${ahead} in ahead clears the uprights (${h.toFixed(1)} > ${up.max[1]})`);
+  }
+  assert.ok(up.max[0] - up.min[0] <= 1.01, 'slim uprights');
+  near(up.max[2], 9 - 0.2, 1e-9, 'on the back edge');
 });
 
 test('driver stations stand behind the south wall at eye height, red west and blue east', () => {
@@ -360,6 +402,60 @@ test('levelOverlaySpec puts a level in 3D inches (x = ft·12, z = −y·12)', ()
   }
 });
 
+test('the corridor and path are flat decals just above the tiles, the corridor faint', () => {
+  const pal = palette();
+  const o = FM.buildLevelOverlay(THREE, pal, FM.levelOverlaySpec(LEVELS[3], TOL, CP_R));
+  o.group.updateMatrixWorld(true);
+  const [corridor, path] = o.group.children;
+  for (const [name, g] of [['corridor', corridor], ['path', path]]) {
+    const b = new THREE.Box3().setFromObject(g);
+    assert.ok(b.max.y - b.min.y < 1e-6, name + ' has no volume');
+    assert.ok(b.min.y > 0 && b.max.y < 0.5, name + ' sits just above the tiles: ' + b.min.y);
+  }
+  const css = read('css/global.css');
+  for (const sel of [':root', 'html:not(.light)']) {
+    const block = css.slice(css.indexOf(sel + ' {'), css.indexOf('\n}', css.indexOf(sel + ' {')));
+    const a = FM.parseCssColor(/--sim-corridor:\s*([^;]+);/.exec(block)[1]).a;
+    assert.ok(a <= 0.2, sel + ' corridor alpha ' + a);
+  }
+});
+
+test('the target checkpoint is an open ring with a slim pillar and a halo, nothing solid', () => {
+  const o = FM.buildLevelOverlay(THREE, palette(), FM.levelOverlaySpec(LEVELS[3], TOL, CP_R));
+  o.setProgress(1);
+  const t = o.checkpoints[1];
+  assert.equal(t.state, 'target');
+  assert.equal(t.disc.visible, false, 'no filled disc on the target');
+  assert.equal(t.beacon.visible, true);
+  t.group.updateMatrixWorld(true);
+  const pillar = t.beacon.children.find(c => c.geometry.type === 'CylinderGeometry');
+  const pb = new THREE.Box3().setFromObject(pillar);
+  assert.ok(pb.max.x - pb.min.x <= 1, 'slim pillar: ' + (pb.max.x - pb.min.x));
+  const halo = t.beacon.children.find(c => c.geometry.type === 'RingGeometry');
+  const hb = new THREE.Box3().setFromObject(halo);
+  assert.ok(hb.max.y - hb.min.y < 1e-6, 'the halo is a flat ring');
+  t.group.traverse(m => { if (m.isMesh && m.visible) assert.ok(m.material.transparent, 'see-through: ' + m.geometry.type); });
+  assert.equal(o.checkpoints[2].disc.visible, true, 'pending checkpoints keep their disc');
+});
+
+test('the pace ghost fades near the camera and, in the chase view, unless clearly ahead of the robot', () => {
+  const robot = { x: 0, z: 0, hdg: 0 };
+  const cam = { x: 0, y: 40, z: 52 };                               // a chase camera behind a robot facing north
+  assert.equal(FM.ghostFade({ x: 0, z: 20 }, cam, robot, true), 0, 'behind the robot: hidden');
+  assert.equal(FM.ghostFade({ x: 0, z: 0 }, cam, robot, true), 0, 'level with the robot: hidden');
+  assert.equal(FM.ghostFade({ x: 0, z: -40 }, cam, robot, true), 1, 'well ahead: shown');
+  const mid = FM.ghostFade({ x: 0, z: -18 }, cam, robot, true);
+  assert.ok(mid > 0 && mid < 1, 'fades in between: ' + mid);
+  assert.equal(FM.ghostFade({ x: 0, z: 20 }, { x: 150, y: 90, z: 0 }, robot, false), 1, 'orbit view: shown wherever it is');
+  assert.equal(FM.ghostFade({ x: 0, z: 0 }, { x: 0, y: 10, z: 10 }, robot, false), 0, 'a camera right on top of it: hidden');
+  const o = FM.buildLevelOverlay(THREE, palette(), FM.levelOverlaySpec(LEVELS[3], TOL, CP_R));
+  o.setGhost({ x: 0, z: 0, hdg: 0 }, 18, 0);
+  assert.equal(o.ghost.visible, false);
+  o.setGhost({ x: 0, z: 0, hdg: 0 }, 18, 0.5);
+  assert.equal(o.ghost.visible, true);
+  near(o.ghostOpacity(), 0.5 * o.ghost.material.userData.baseOpacity, 1e-9, 'half its token alpha');
+});
+
 // ── STL ─────────────────────────────────────────────────────────────────────
 function binarySTL(faces, fill) {
   const buf = new ArrayBuffer(84 + faces * 50);
@@ -406,11 +502,32 @@ function drive(ladder, frames, f) {
   return path;
 }
 
-test('PerfLadder steps down under sustained slow frames and stays down', () => {
+test('PerfLadder steps down while each step makes frames faster', () => {
   const l = new FM.PerfLadder();
-  const path = drive(l, 5000, () => 40);
-  assert.deepEqual(path, [0, 1, 2, 3, 4]);
+  const ms = [60, 50, 40, 32, 26];
+  assert.deepEqual(drive(l, 20000, t => ms[t]), [0, 1, 2, 3, 4]);
   assert.equal(l.tier, 4);
+  assert.ok(l.changes.every(c => c.why === 'slow'), JSON.stringify(l.changes));
+});
+
+test('PerfLadder never settles on a tier slower than the one above it', () => {
+  // the lowest tier is slower here than the one above (as tier 4 can be under software WebGL)
+  const l = new FM.PerfLadder();
+  const ms = [60, 50, 40, 32, 45];
+  assert.deepEqual(drive(l, 20000, t => ms[t]), [0, 1, 2, 3, 4, 3]);
+  assert.equal(l.tier, 3);
+  assert.equal(l.changes.at(-1).why, 'no-gain, back');
+  assert.deepEqual(drive(l, 20000, t => ms[t]), [3], 'and does not try tier 4 again');
+  // frames that no tier speeds up: it tries every tier, then goes back to full detail
+  const m = new FM.PerfLadder();
+  assert.deepEqual(drive(m, 20000, () => 40), [0, 1, 2, 3, 4, 0]);
+  assert.equal(m.tier, 0);
+  assert.deepEqual(drive(m, 20000, () => 40), [0], 'and stays there');
+  // two tiers that render alike (0 and 1 on a 1× screen): it looks past the first
+  const k = new FM.PerfLadder();
+  const same = [40, 40, 24, 20, 18];
+  assert.deepEqual(drive(k, 20000, t => same[t]), [0, 1, 2]);
+  assert.equal(k.changes[1].why, 'no-gain, deeper');
 });
 
 test('PerfLadder stays at the top on fast frames and ignores stalls over 100 ms', () => {

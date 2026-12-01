@@ -467,7 +467,8 @@
   // ── Robot ─────────────────────────────────────────────────────────────────
   // A typical 18 in mecanum robot (the drivetrain drive.js models): two aluminium
   // U-channel side rails and two cross members, a deck plate, a REV Control Hub and
-  // a battery on the deck, two channel uprights at the back (about 14 in tall), a
+  // a battery on the deck, two slim uprights on the back edge (about 14 in tall; seen
+  // from the chase camera they stand beside the deck, never in the view ahead), a
   // front bumper in the alliance colour, and four 96 mm mecanum wheels.
   var ROBOT = {
     baseSize: 18, height: 14,
@@ -478,6 +479,7 @@
     sideGap: 0.1,                 // wheel face to the footprint edge
     wheelBase: 6.25,              // wheel centre fore/aft at 18 in (12.5 in wheelbase)
     channel: 1.5, wallT: 0.12,    // U-channel section and wall thickness
+    upright: 1.0,                 // the two rear uprights, 1 in square tube
     channelY: 1.05,               // bottom of the channels
     plateT: 0.25,
     bumperDepth: 0.75, bumperY: [0.9, 3.9],
@@ -502,6 +504,7 @@
     });
     // hub and battery side by side on the deck, clear of the uprights at the back
     var hz = Math.min(half * 0.12, half - 6.7);
+    var U = ROBOT.upright;
     var parts = [
       { name: 'rail-left', role: 'chassis', channel: 'z', min: [-railX - C / 2, y0, front], max: [-railX + C / 2, y1, rear] },
       { name: 'rail-right', role: 'chassis', channel: 'z', min: [railX - C / 2, y0, front], max: [railX + C / 2, y1, rear] },
@@ -510,8 +513,8 @@
       { name: 'plate', role: 'plate', min: [-deckX, y1, front], max: [deckX, deck, rear - 0.01] },
       { name: 'control-hub', role: 'hub', min: [deckX - 0.3 - ROBOT.hub[0], deck, hz - ROBOT.hub[2] / 2], max: [deckX - 0.3, deck + ROBOT.hub[1], hz + ROBOT.hub[2] / 2] },
       { name: 'battery', role: 'battery', min: [-deckX + 0.3, deck, hz - ROBOT.battery[2] / 2], max: [-deckX + 0.3 + ROBOT.battery[0], deck + ROBOT.battery[1], hz + ROBOT.battery[2] / 2] },
-      { name: 'upright-left', role: 'chassis', min: [-railX - C / 2, deck, rear - 2 * C - 0.5], max: [-railX + C / 2, ROBOT.height, rear - C - 0.5] },
-      { name: 'upright-right', role: 'chassis', min: [railX - C / 2, deck, rear - 2 * C - 0.5], max: [railX + C / 2, ROBOT.height, rear - C - 0.5] },
+      { name: 'upright-left', role: 'chassis', min: [-railX - U / 2, deck, rear - U - 0.2], max: [-railX + U / 2, ROBOT.height, rear - 0.2] },
+      { name: 'upright-right', role: 'chassis', min: [railX - U / 2, deck, rear - U - 0.2], max: [railX + U / 2, ROBOT.height, rear - 0.2] },
       { name: 'bumper', role: 'alliance', min: [-half + ROBOT.sideGap, ROBOT.bumperY[0], -half], max: [half - ROBOT.sideGap, ROBOT.bumperY[1], front] }
     ];
     return {
@@ -685,26 +688,35 @@
   function wrapPi(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
   function ease(dt, tau) { return dt > 0 ? 1 - Math.exp(-dt / tau) : 1; }
 
-  // Chase: behind and above the robot, following its heading with a short lag.
+  // Chase: behind and above the robot, following its heading with a short lag. From
+  // 52 in back and 40 in up, looking at the tiles 40 in ahead (56° view), the whole robot,
+  // the next checkpoint and more than two tiles ahead are in view, and the slim rear
+  // uprights only hide the tiles right beside the robot's nose. Near a wall the camera
+  // may stand outside the field (up to `outside` in from the centre): from 40 in up it
+  // looks over the 12 in wall, so the view stays a forward one. Over a field element
+  // (`obstacles`: world boxes, e.g. zoneBox(zone)) it rises clear of the element's top.
   // pose { x, z } inches, hdg degrees; prev = the state this returned last frame.
-  // Near a wall the camera stays inside the field (`inside` in from the edge) and
-  // rises by `rise` per inch it was pulled in, so the wall rails never cross the view.
-  var CHASE = { back: 40, up: 26, ahead: 16, lookY: 3, posTau: 0.10, hdgTau: 0.22, fov: 60, inside: 66, rise: 0.45 };
-  function chasePose(pose, prev, dt) {
+  var CHASE = { back: 52, up: 40, ahead: 40, lookY: 0, posTau: 0.10, hdgTau: 0.22, yTau: 0.25, fov: 56, outside: HALF_IN + 46, margin: 6, clear: 12 };
+  function chasePose(pose, prev, dt, obstacles) {
     var h = (pose.hdg || 0) * Math.PI / 180, st;
-    if (!prev || !(dt > 0)) st = { x: pose.x, z: pose.z, h: h };
+    var smooth = !!prev && dt > 0;
+    if (!smooth) st = { x: pose.x, z: pose.z, h: h };
     else {
       var kp = ease(dt, CHASE.posTau), kh = ease(dt, CHASE.hdgTau);
       st = { x: prev.x + (pose.x - prev.x) * kp, z: prev.z + (pose.z - prev.z) * kp, h: wrapPi(prev.h + wrapPi(h - prev.h) * kh) };
     }
     var fx = Math.sin(st.h), fz = -Math.cos(st.h);   // heading 0 = north = −z, 90 = east = +x
-    var cx = st.x - fx * CHASE.back, cz = st.z - fz * CHASE.back;
-    var lim = CHASE.inside;
-    var px = Math.max(-lim, Math.min(lim, cx)), pz = Math.max(-lim, Math.min(lim, cz));
-    var pulled = Math.hypot(cx - px, cz - pz);
+    var lim = CHASE.outside;
+    var px = Math.max(-lim, Math.min(lim, st.x - fx * CHASE.back));
+    var pz = Math.max(-lim, Math.min(lim, st.z - fz * CHASE.back));
+    var y = CHASE.up, m = CHASE.margin;
+    (obstacles || []).forEach(function (b) {
+      if (px > b.minX - m && px < b.maxX + m && pz > b.minZ - m && pz < b.maxZ + m) y = Math.max(y, b.maxY + CHASE.clear);
+    });
+    st.y = smooth && typeof prev.y === 'number' ? prev.y + (y - prev.y) * ease(dt, CHASE.yTau) : y;
     return {
       state: st, fov: CHASE.fov,
-      position: { x: px, y: CHASE.up + pulled * CHASE.rise, z: pz },
+      position: { x: px, y: st.y, z: pz },
       target: { x: pose.x + fx * CHASE.ahead, y: CHASE.lookY, z: pose.z + fz * CHASE.ahead }
     };
   }
@@ -744,8 +756,31 @@
     };
   }
 
+  // Everything is a flat decal just above the tiles except the current target's slim
+  // pillar and the halo on it, which never hide what stands behind them.
   var OVERLAY_Y = { corridor: 0.08, path: 0.16, cp: 0.24 };
   var PATH_HALF = 0.4;
+  var TARGET = { pillarR: 0.35, height: 16, halo: [0.45, 0.62] };
+  var GHOST = { height: 6, near: 36, far: 60, ahead: [9, 27] };
+
+  // How visible the pace ghost should be (0..1). It fades out as the camera gets close
+  // (near → far inches), and in the chase view it shows only once it is clearly ahead
+  // of the robot (ahead[0] → ahead[1] inches along the heading): level with or behind
+  // the robot it would sit between the chase camera and the robot.
+  // ghost / robot: { x, z } (robot also hdg), cam: { x, y, z } — all inches.
+  function ghostFade(ghost, cam, robot, chase) {
+    var f = 1;
+    if (cam) {
+      var d = Math.hypot(ghost.x - cam.x, GHOST.height / 2 - cam.y, ghost.z - cam.z);
+      f = Math.max(0, Math.min(1, (d - GHOST.near) / (GHOST.far - GHOST.near)));
+    }
+    if (chase && robot) {
+      var h = (robot.hdg || 0) * Math.PI / 180;
+      var ahead = (ghost.x - robot.x) * Math.sin(h) - (ghost.z - robot.z) * Math.cos(h);
+      f *= Math.max(0, Math.min(1, (ahead - GHOST.ahead[0]) / (GHOST.ahead[1] - GHOST.ahead[0])));
+    }
+    return f;
+  }
 
   function ribbon(THREE, material, spec, half, y) {
     var g = new THREE.Group();
@@ -769,7 +804,7 @@
 
   // The level's path, corridor, checkpoints and pace ghost. Returns:
   //   group; setProgress(nextCp) — done < nextCp, target = nextCp, pending after;
-  //   pulse(seconds) — the target breathes; setGhost({x, z, hdg} | null, sizeIn)
+  //   pulse(seconds) — the target breathes; setGhost({x, z, hdg} | null, sizeIn, fade)
   function buildLevelOverlay(THREE, palette, spec, robotSizeIn) {
     var group = new THREE.Group();
     group.name = 'level-overlay';
@@ -788,13 +823,19 @@
       var ring = new THREE.Mesh(new THREE.RingGeometry(cp.r * 0.82, cp.r, 40), palette.material('cpPending'));
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = OVERLAY_Y.cp + 0.04;
-      var beacon = new THREE.Mesh(new THREE.CylinderGeometry(cp.r, cp.r, 10, 32, 1, true), palette.material('cpTarget'));
-      beacon.position.y = 5;
+      // the target: its floor ring, a slim pillar and a halo ring on top (no fill, see-through)
+      var beacon = new THREE.Group();
+      var pillar = new THREE.Mesh(new THREE.CylinderGeometry(TARGET.pillarR, TARGET.pillarR, TARGET.height, 8), palette.material('cpTarget'));
+      pillar.position.y = TARGET.height / 2;
+      var halo = new THREE.Mesh(new THREE.RingGeometry(cp.r * TARGET.halo[0], cp.r * TARGET.halo[1], 40), palette.material('cpTarget'));
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = TARGET.height;
+      beacon.add(pillar); beacon.add(halo);
       beacon.visible = false;
       g.add(disc); g.add(ring); g.add(beacon);
       g.renderOrder = 5;
       group.add(g);
-      return { group: g, disc: disc, ring: ring, beacon: beacon, state: 'pending' };
+      return { group: g, disc: disc, ring: ring, beacon: beacon, halo: halo, state: 'pending' };
     });
     var ghostGeo = new THREE.BoxGeometry(1, 1, 1);
     ghostGeo.translate(0, 0.5, 0);
@@ -813,6 +854,7 @@
         var m = palette.material(st === 'done' ? 'cpDone' : st === 'target' ? 'cpTarget' : 'cpPending');
         c.disc.material = m;
         c.ring.material = m;
+        c.disc.visible = st !== 'target';      // the target is an open ring: the tiles show through
         c.beacon.visible = st === 'target';
       });
     }
@@ -824,16 +866,24 @@
       pulse: function (t) {
         var m = palette.material('cpTarget');
         var base = m.userData.baseOpacity === undefined ? 1 : m.userData.baseOpacity;
-        m.opacity = base * (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 5.5)));
+        var k = 0.5 + 0.5 * Math.sin(t * 5.5);
+        m.opacity = base * (0.6 + 0.4 * k);
+        cps.forEach(function (c) { if (c.state === 'target') c.halo.scale.setScalar(0.9 + 0.2 * k); });
       },
-      setGhost: function (pose, sizeIn) {
-        if (!pose) { ghost.visible = false; return; }
+      // fade (0..1, ghostFade()): the ghost's opacity is its token alpha × fade; hidden near 0
+      setGhost: function (pose, sizeIn, fade) {
+        var f = fade === undefined ? 1 : fade;
+        var m = palette.material('ghost');
+        var base = m.userData.baseOpacity === undefined ? 1 : m.userData.baseOpacity;
+        if (!pose || f < 0.03) { ghost.visible = false; m.opacity = base; return; }
         var s = sizeIn || ROBOT.baseSize;
         ghost.visible = true;
-        ghost.scale.set(s, 6, s);
+        m.opacity = base * f;
+        ghost.scale.set(s, GHOST.height, s);
         ghost.position.set(pose.x, 0.3, pose.z);
         ghost.rotation.y = -(pose.hdg || 0) * Math.PI / 180;
       },
+      ghostOpacity: function () { return ghost.visible ? palette.material('ghost').opacity : 0; },
       meshCount: function () { var n = 0; group.traverse(function (o) { if (o.isMesh) n++; }); return n; },
       dispose: function () {
         var seen = [];
@@ -910,6 +960,12 @@
   // windows steps up one. A step up that turns slow again within `probation` windows
   // pins that tier as out of reach for good, and every later step up needs twice as
   // many fast windows as the one before, so the ladder never flips back and forth.
+  // Every step down is a trial: unless the next `trialWindows` windows are at least
+  // minGain (10%) faster than the slow windows that caused it, the ladder tries the
+  // next tier down against the same baseline (two tiers can render alike, e.g. tiers
+  // 0 and 1 on a 1× screen); if no lower tier helps, it goes back to where it started
+  // and never steps below it again. So it never settles on a tier that is no faster,
+  // or even slower, than the one above it.
   // Intervals over maxIntervalMs (a stall, a background tab) are ignored, and
   // skip(n) drops the next n samples (after entering 3D, a resize, a tier change).
   function PerfLadder(opts) {
@@ -924,6 +980,9 @@
     this.probation = o.probation || 20;
     this.maxIntervalMs = o.maxIntervalMs || 100;
     this.settleFrames = o.settleFrames === undefined ? 20 : o.settleFrames;
+    this.trialWindows = o.trialWindows || 2;
+    this.minGain = o.minGain === undefined ? 0.1 : o.minGain;
+    this.lowest = this.maxTier;
     this.reset(o.tier || 0);
   }
   PerfLadder.prototype.reset = function (tier) {
@@ -936,6 +995,9 @@
     this.skipLeft = this.settleFrames;
     this.windows = 0;
     this.changes = [];
+    this.recent = [];            // the last few windows' p90
+    this.trial = null;           // { from, before, after[] } while a step down is being judged
+    this.maxTier = this.lowest;
   };
   PerfLadder.prototype.skip = function (n) {
     this.skipLeft = Math.max(this.skipLeft, n === undefined ? this.settleFrames : n);
@@ -953,21 +1015,43 @@
     if (p90 > this.slowMs) { this.slow++; this.fast = 0; }
     else if (p90 < this.fastMs) { this.fast++; this.slow = 0; }
     else { this.slow = 0; this.fast = 0; }
-    var from = this.tier;
-    if (this.slow >= this.downAfter && this.tier < this.maxTier) {
+    this.recent.push(p90);
+    if (this.recent.length > this.downAfter) this.recent.shift();
+    var from = this.tier, why;
+    var mean = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; };
+    if (this.trial) {
+      this.trial.after.push(p90);
+      if (this.trial.after.length < this.trialWindows) return { tier: this.tier, changed: false, p90: p90 };
+      var gain = 1 - mean(this.trial.after) / this.trial.before;
+      if (gain >= this.minGain) { this.trial = null; return { tier: this.tier, changed: false, p90: p90 }; }
+      if (this.tier < this.maxTier) {     // no faster here: try one further down, same baseline
+        this.trial.after = [];
+        this.tier++;
+        why = 'no-gain, deeper';
+      } else {                            // nothing below helps: back, and stay at or above it
+        this.tier = this.trial.from;
+        this.maxTier = this.trial.from;
+        this.trial = null;
+        why = 'no-gain, back';
+      }
+    } else if (this.slow >= this.downAfter && this.tier < this.maxTier) {
       if (this.sinceUp <= this.probation) this.floor = Math.max(this.floor, this.tier + 1);
       if (this.sinceUp !== Infinity) this.need *= 2;
+      this.trial = { from: this.tier, before: mean(this.recent), after: [] };
       this.tier++;
+      why = 'slow';
     } else if (this.fast >= this.need && this.tier > this.floor) {
       this.tier--;
       this.sinceUp = 0;
+      why = 'fast';
     } else {
       return { tier: this.tier, changed: false, p90: p90 };
     }
     this.slow = 0; this.fast = 0;
+    this.recent.length = 0;
     this.skipLeft = this.settleFrames;
-    this.changes.push({ from: from, to: this.tier, p90: p90, window: this.windows });
-    return { tier: this.tier, changed: true, from: from, p90: p90 };
+    this.changes.push({ from: from, to: this.tier, p90: p90, window: this.windows, why: why });
+    return { tier: this.tier, changed: true, from: from, p90: p90, why: why };
   };
 
   var api = {
@@ -981,7 +1065,7 @@
     buildElement: buildElement, buildPerimeter: buildPerimeter, buildRobot: buildRobot, buildLevelOverlay: buildLevelOverlay,
     objectBox: objectBox,
     wheelSpeeds: wheelSpeeds, wheelStep: wheelStep,
-    chasePose: chasePose, driverStationPose: driverStationPose,
+    chasePose: chasePose, driverStationPose: driverStationPose, ghostFade: ghostFade, GHOST: GHOST, TARGET: TARGET,
     parseSTL: parseSTL, fitSTL: fitSTL, STL_MAX_FACES: STL_MAX_FACES,
     tierSettings: tierSettings, percentile: percentile, PerfLadder: PerfLadder
   };
