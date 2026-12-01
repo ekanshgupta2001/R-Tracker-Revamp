@@ -67,6 +67,13 @@ document.addEventListener('keydown', e => {
   }
   if (e.code === 'KeyH') toggleMiniStats();
   if (e.code === 'KeyP') togglePanel();
+  // The 3D view (js/teleop/view3d.js): V switches 2D / 3D, C cycles the camera. Never with
+  // Ctrl/Cmd/Alt held (copy, paste) or while focus is in a form field, and not on key repeat.
+  if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat &&
+      tag !== 'INPUT' && !(e.target && e.target.isContentEditable)) {
+    if (e.code === 'KeyV' && typeof toggleViewMode === 'function') toggleViewMode();
+    if (e.code === 'KeyC' && typeof cycleCameraMode === 'function') cycleCameraMode();
+  }
   if (e.code === 'KeyL') switchMode(appMode === 'freedrive' ? 'levels' : 'freedrive');
   if (e.code === 'Escape' && appMode === 'levels') {
     if (lvl.phase !== 'select') exitToSelect(); else switchMode('freedrive');

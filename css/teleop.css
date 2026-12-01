@@ -893,7 +893,10 @@ input[type=range] {
   border-radius: 7px;
 }
 
-.view-btn {
+.view-toggle[hidden] { display: none; }
+
+/* .cam-btn: the 3D camera modes (orbit / chase / driver), shown only in 3D */
+.view-btn, .cam-btn {
   background: transparent;
   color: var(--text-secondary);
   border: none;
@@ -907,8 +910,39 @@ input[type=range] {
   transition: background-color 0.15s, color 0.15s;
 }
 
-.view-btn:hover { color: var(--text); }
-.view-btn.active { background: var(--gold); color: var(--gold-ink); }
+.view-btn:hover, .cam-btn:hover { color: var(--text); }
+.view-btn.active, .cam-btn.active { background: var(--gold); color: var(--gold-ink); }
+/* no WebGL (or a lost context): still focusable and clickable, it explains itself */
+.view-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+
+/* Why the 3D view could not open (js/teleop/view3d.js). An empty live region takes no room. */
+#view3d-status {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  z-index: 5;
+  pointer-events: none;
+  line-height: 1.45;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text);
+}
+#view3d-status:not(:empty) {
+  padding: 7px 12px;
+  background: var(--glass-work);
+  border: 1px solid var(--glass-border-strong);
+  border-radius: 9px;
+  box-shadow: var(--glass-shadow-sm);
+}
+
+/* Alliance (3D bumper colour and driver-station side) */
+.alliance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.alliance-btns { display: flex; gap: 5px; }
+.hlp.alliance-note { line-height: 1.5; margin: 6px 0 8px; }
 
 /* ── 3D Renderer Canvas ────────────────────────────────────────────────── */
 #field-wrap .renderer3d {
@@ -1083,7 +1117,8 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
   #app.panel-collapsed .mode-tab { padding: 7px 8px; }
   #app.panel-collapsed #ctrl-bar { gap: 6px; }
   #app.panel-collapsed .ctrl-sep { width: auto; height: 1px; margin: 2px 4px; }
-  #app.panel-collapsed .view-toggle .view-btn { flex: 1; }
+  #app.panel-collapsed .view-toggle .view-btn,
+  #app.panel-collapsed .view-toggle .cam-btn { flex: 1; padding-left: 4px; padding-right: 4px; }
   #app.panel-collapsed #gpstatus { justify-content: center; }
   #app.panel-collapsed #mini-stats {
     flex-direction: column;
@@ -1190,6 +1225,7 @@ html.rt-touch:not(.rt-gamepad) .stick { display: flex; }
   #app.panel-collapsed .mode-tab { flex: 1; padding: 6px 4px; }
   #app.panel-collapsed #ctrl-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   #app.panel-collapsed #ctrl-bar .btn { padding: 5px 6px; }
+  #app.panel-collapsed #cam-toggle { grid-column: 1 / -1; }
   #app.panel-collapsed .ctrl-sep, #app.panel-collapsed #mini-stats { display: none; }
   #app.panel-collapsed #stick-row { flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
   .stick { width: 88px; height: 88px; }

@@ -28,6 +28,7 @@
     <div id="field-container">
       <div id="field-wrap">
         <canvas id="c"></canvas>
+        <p id="view3d-status" role="status" aria-live="polite"></p>
         <div id="countdown-overlay">
           <div id="countdown-text">3</div>
         </div>
@@ -95,8 +96,13 @@
           <button class="btn" onclick="openDriverReport()"><span class="rt-icon" data-rt-icon="chart"></span>Report</button>
           <span class="ctrl-sep" aria-hidden="true"></span>
           <div class="view-toggle">
-            <button class="view-btn active" data-mode="2d" onclick="setViewMode('2d')">2D</button>
-            <button class="view-btn" data-mode="3d" onclick="setViewMode('3d')">3D</button>
+            <button class="view-btn active" data-mode="2d" onclick="setViewMode('2d')" title="2D field (V)">2D</button>
+            <button class="view-btn" data-mode="3d" onclick="setViewMode('3d')" title="3D view (V)">3D</button>
+          </div>
+          <div class="view-toggle" id="cam-toggle" role="group" aria-label="3D camera (C cycles)" hidden>
+            <button class="cam-btn active" data-cam="orbit" onclick="setCameraMode('orbit')" title="Orbit: drag to look around (C)">Orbit</button>
+            <button class="cam-btn" data-cam="chase" onclick="setCameraMode('chase')" title="Chase: behind the robot (C)">Chase</button>
+            <button class="cam-btn" data-cam="driver" onclick="setCameraMode('driver')" title="Driver station: behind the south wall (C)">Driver</button>
           </div>
           <div id="gpstatus" class="gpoff">No Gamepad</div>
         </div>
@@ -203,7 +209,15 @@
         </div>
       </div>
       <div class="panel">
-        <div class="ptitle">3D Robot Model</div>
+        <div class="ptitle">3D View</div>
+        <div class="alliance-row">
+          <span class="tlbl" id="alliance-lbl">Alliance</span>
+          <div class="alliance-btns" role="group" aria-labelledby="alliance-lbl">
+            <button class="btn active" id="btn-red" onclick="setAlliance('red')">Red</button>
+            <button class="btn" id="btn-blue" onclick="setAlliance('blue')">Blue</button>
+          </div>
+        </div>
+        <div class="hlp alliance-note">Bumper colour and the driver-station camera's side.</div>
         <div class="stl-panel">
           <button class="stl-upload-btn" onclick="uploadSTL()">Upload STL</button>
           <button id="stl-remove-btn" onclick="removeSTL()">Remove</button>
@@ -222,6 +236,8 @@
           <div><b>P</b> — Hide / show this panel</div>
           <div><b>L</b> — Switch Free Drive / Levels</div>
           <div><b>H</b> — Hide / show the mini stats</div>
+          <div><b>V</b> — Switch 2D / 3D view</div>
+          <div><b>C</b> — 3D camera: orbit, chase, driver</div>
           <div><b>Esc</b> — Leave a level</div>
         </div>
       </div>
@@ -335,6 +351,7 @@
   <script defer src="../js/teleop/levels.js"></script>
   <script defer src="../js/teleop/persist.js"></script>
   <script defer src="../js/teleop/coach.js"></script>
+  <script defer src="../js/teleop/field-models.js"></script>
   <script defer src="../js/teleop/view3d.js"></script>
   <script defer src="../js/teleop/ui.js"></script>
 </body>

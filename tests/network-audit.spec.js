@@ -139,10 +139,10 @@ test('full student session makes only same-origin static GETs', async ({ page, c
   expect(homeCspHeader, 'CSP header on /').toContain("default-src 'self'");
   expect(homeCspHeader).toContain("connect-src 'none'");
 
-  // Storage: no localStorage beyond the theme key; sessionStorage only rt-* keys
+  // Storage: no localStorage beyond the theme key; sessionStorage only the three keys AUDIT.md lists
   const storage = await page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }));
   expect(storage.local.filter(k => k !== 'rt-theme')).toEqual([]);
-  expect(storage.session.filter(k => !k.startsWith('rt-'))).toEqual([]);
+  expect(storage.session.filter(k => !['rt-state', 'rt-stl-model', 'rt-nav'].includes(k))).toEqual([]);
 
   console.log(`network-audit: ${requests.length} requests across ${visited.length} pages, all same-origin GET`);
 });
