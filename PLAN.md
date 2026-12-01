@@ -60,3 +60,15 @@ Schema v7. The Overall Rating maths and its fixtures do not change.
   timings are only comparable with each other).
 - The hex colours that already exist in page stylesheets (for example the `syn-*` colours in
   `css/curriculum.css`).
+- Code checker: five documented Ivy helpers it does not know (`branch`, `match`, `repeat`, `loop`,
+  `onInterrupt`); a student using one without a wildcard import is told it is undeclared. Would be
+  `rules-5` (audit row 25; not applied, Ekansh's choice 2026-11-30).
+- Refreshing `Docs-master/` to upstream `9889608` (audit row 31; not applied).
+- Drill scoring has only been checked through its unit-tested scorers and scripted input. It needs a
+  person driving each drill before the scores mean much.
+- Coach panel: once the "no data yet" panel has shown, rendering the coach again on the same page
+  fails, because that panel replaces the section markup (older bug, found in v2.1, not fixed).
+- At 390 px the export banner covers the Driver Report's Reset / Close buttons while state is unsaved
+  (older, found in v2.1).
+- 3D: the chase view at the spawn has the south wall's top rail crossing just behind the robot; the
+  robot model is a bare chassis; a 3D precision-park target is drawn as a ring, not a square.
