@@ -25,6 +25,9 @@ Maven repository sentence):
 | Row 25: the checker does not know 5 documented Ivy helpers (a gap from before the snapshot, not an upstream change) | small code change | Add them to the checker's name list (`rules-5`) |
 | Row 31: `Docs-master/` is 15 commits behind (10 that change files) | copy files | Refresh the copy to `9889608` |
 
+**Decision (Ekansh, 2026-11-30):** rows 13, 24, 27 and 6 are applied in `js/curriculum/lessons.js`.
+Row 25 (five more Ivy names in the checker) and row 31 (refreshing `Docs-master/`) are not applied.
+
 ## Lesson by lesson
 
 "Live docs" means `content/docs/{pathing,ivy}` at upstream `9889608` (2026-11-09). Where the docs are

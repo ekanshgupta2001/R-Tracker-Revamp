@@ -1172,7 +1172,7 @@ public class ExampleAuto extends OpMode {
     {
       id: 'tuning-process',
       title: 'Tuning with AutoTune',
-      learn: 'Don\'t guess, and don\'t hand-tune PIDs. Pedro 3 tunes itself through <strong>AutoTune</strong>, a web page the robot hosts: connect to the robot\'s WiFi and open <code>http://192.168.43.1:10158</code>. Run its procedures in this order and paste each generated block into <code>Constants.java</code>:<br><br><strong>1. Drivetrain.</strong> Enter the four motor names; the tuner spins each wheel and you confirm its direction. Paste the <code>MecanumConfig</code>.<br><strong>2. Localization.</strong> Push the robot forward, strafe it left, spin it 180 degrees; the tuner works out pod directions and offsets. Paste the <code>PinpointConfig</code> (or your localizer\'s), then run the Localization Test: driving forward must increase x, strafing left must increase y.<br><strong>3. Foresight.</strong> The path-following algorithm measures its own top speeds, decelerations, braking and correction gains. Paste the <code>ForesightConfig</code>.<br><strong>4. Tests.</strong> Line Test (48 in out and back), then Curved Test. Fix localization before touching any Foresight value.<br><strong>5. Consistency.</strong> Run your own path 5 times. Same spots every time = success.',
+      learn: 'Don\'t guess, and don\'t hand-tune PIDs. Pedro 3 tunes itself through <strong>AutoTune</strong>, a web page the robot hosts: connect to the robot\'s WiFi and open <code>http://192.168.43.1:10158</code>. Run its procedures in this order and paste each generated block into <code>Constants.java</code>:<br><br><strong>1. Drivetrain.</strong> Enter the four motor names; the tuner spins each wheel and you confirm its direction. Paste the <code>MecanumConfig</code>.<br><strong>2. Localization.</strong> Push the robot forward, strafe it left, spin it 180 degrees; the tuner works out pod directions and offsets. Paste the <code>PinpointConfig</code> (or your localizer\'s), then run the Odometry Test: the robot drives forward, left and counter-clockwise by itself and reports whether x, y and heading each moved the right way. If it fails, the Localization Test shows which move is wrong: driving forward must increase x, strafing left must increase y.<br><strong>3. Foresight.</strong> The path-following algorithm measures its own top speeds, decelerations, braking and correction gains. Paste the <code>ForesightConfig</code>.<br><strong>4. Tests.</strong> Line Test (48 in out and back), then Curved Test. Fix localization before touching any Foresight value.<br><strong>5. Consistency.</strong> Run your own path 5 times. Same spots every time = success.<br><br>If one path needs to be gentler than the rest, don\'t retune: override a constant for that path only, for example <code>line(a, b).linear(a, b).with(Constants.foresightConfig.maxPathSpeed.at(0.8))</code>. Every other path keeps the values in <code>Constants.java</code>.',
       code: {
         language: 'java',
         snippet: `// Constants.java — filled in by AutoTune, read by every OpMode
@@ -1688,7 +1688,7 @@ Command shootFirst = sequential(
       },
       {
         title: 'Installing Ivy',
-        content: 'Ivy is one Gradle line in <code>build.dependencies.gradle</code>, next to the Pedro Pathing dependencies (the <code>repo.dairy.foundation</code> repository is already there for Pedro):<br><br><code>implementation \'com.pedropathing.ivy:pedro:1.1.1\'</code><br><br><strong>FTCLib</strong> and <strong>SolversLib</strong> are the older command libraries, modelled on WPILib (FRC\'s framework): the same ideas under different names, and no built-in follow command. If you adopt command-based, start by refactoring one subsystem at a time. Don\'t rewrite everything at once.'
+        content: 'Ivy is one Gradle line in <code>build.dependencies.gradle</code>, next to the Pedro Pathing dependencies (both are published on Maven Central, and <code>mavenCentral()</code> is already in the Quickstart\'s repositories):<br><br><code>implementation \'com.pedropathing.ivy:pedro:1.1.1\'</code><br><br><strong>FTCLib</strong> and <strong>SolversLib</strong> are the older command libraries, modelled on WPILib (FRC\'s framework): the same ideas under different names, and no built-in follow command. If you adopt command-based, start by refactoring one subsystem at a time. Don\'t rewrite everything at once.'
       }
     ],
     deliverable: {
@@ -1811,7 +1811,7 @@ if (autoTimer.seconds() > 27.0 && !parking) {
         'Survives 5 consecutive runs without crashing'
       ]},
       { category: 'Strategy (Advanced)', items: [
-        'Alliance mirroring — one codebase for both sides (a mirrored PoseFactory)',
+        'Alliance mirroring — one codebase for both sides (a mirrored PoseFactory; use Pedro 3.0.1 or newer, 3.0.0 mirrored headings incorrectly)',
         'Alliance selection via gamepad during init_loop()',
         'Documented expected value calculation'
       ]}
