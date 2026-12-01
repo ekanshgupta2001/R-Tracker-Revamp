@@ -62,7 +62,7 @@ test('export → clear → import restores identical state; banner tracks unsave
   const text = fs.readFileSync(await dl.path(), 'utf8');
   const exported = JSON.parse(text);
   expect(exported.meta.app).toBe('r-tracker');
-  expect(exported.schemaVersion).toBe(6);
+  expect(exported.schemaVersion).toBe(7);
   await expect(page.locator('#rt-dirty-banner')).toBeHidden();
   await expect(page.locator('#sb-progress-status')).toHaveText(/Exported/);
 

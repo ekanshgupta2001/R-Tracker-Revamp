@@ -21,6 +21,68 @@ function profileIcon(name) {
 
 let _coachGenerated = false;
 
+// ── The next step: ONE concrete thing to do, linked ───────────────────────
+// From the weakest measured reading: a style metric (0–100), the collisions in the rated
+// runs (100 − 20 per hit) or the weakest level group (its mean level score, par ≈ 70).
+// Under COACH_WEAK it names the drill or level that trains it; with no reading at all it
+// sends the driver to the furthest level open; with nothing weak, to today's challenge.
+// input: a coach report (generateCoachReport) or bare scores; unlocked(id) → bool.
+// Returns { text, href } with href '#drill-<id>', '#level-N' or '#daily' (ui.js opens them).
+const COACH_WEAK = 75;
+const COACH_STEPS = {
+  stability:  { drill: 'heading-hold',   reading: 'Stability',      why: 'your heading drifts while you drive', how: 'hold it within ±5° down two lanes' },
+  turn:       { drill: 'precision-park', reading: 'Turn precision', why: 'fast turns overshoot',                how: 'park facing the arrow in a box that shrinks' },
+  smoothness: { drill: 'precision-park', reading: 'Smoothness',     why: 'stick inputs at speed are jerky',     how: 'ease the robot to a dead stop in a shrinking box' },
+  recovery:   { drill: 'reaction',       reading: 'Recovery',       why: 'you are slow onto the next target',   how: 'get to each target the moment it appears' },
+};
+function coachNextStep(input, unlocked) {
+  const open = typeof unlocked === 'function' ? unlocked : () => true;
+  const src = input || {};
+  const sc = src.scores && typeof src.scores === 'object' ? src.scores : src;
+  const table = typeof RT_LEVEL_TABLE !== 'undefined' ? RT_LEVEL_TABLE : null;
+  const levelName = id => (table && table.get(id) ? table.get(id).name : '');
+  const drillName = id => (typeof DRILLS !== 'undefined' && DRILLS[id] ? DRILLS[id].name : id);
+  const frontier = () => { let n = 1; for (let id = 2; id <= 12; id++) if (open(id)) n = id; return n; };
+
+  const cands = [];
+  ['stability', 'turn', 'smoothness', 'recovery', 'strafe'].forEach(k => {
+    if (typeof sc[k] === 'number' && isFinite(sc[k])) cands.push({ kind: k, value: sc[k] });
+  });
+  const hits = Number(src.collisions) || 0;
+  if (hits > 0) cands.push({ kind: 'collisions', value: Math.max(0, 100 - 20 * hits) });
+  const wg = src.weakGroup;
+  if (wg && typeof wg.meanScore === 'number' && Array.isArray(wg.levelIds) && wg.levelIds.length) cands.push({ kind: 'group', value: wg.meanScore });
+
+  if (!cands.length) {
+    const n = frontier();
+    return { text: `Not enough driving yet to find a weak spot. Next: Level ${n} ${levelName(n)}, then drive at 60% of max speed or more so the coach can read your style.`, href: '#level-' + n };
+  }
+  cands.sort((a, b) => a.value - b.value);
+  const w = cands[0];
+  if (w.value >= COACH_WEAK) {
+    return { text: 'Nothing stands out as weak. Next: today\'s challenge, a level turned or mirrored so you drive it fresh.', href: '#daily' };
+  }
+  const pct = Math.round(w.value) + '%';
+  const drill = (id, why, how) => ({ text: `Next: the ${drillName(id)} drill. ${why}; ${how}.`, href: '#drill-' + id });
+  if (COACH_STEPS[w.kind]) {
+    const st = COACH_STEPS[w.kind];
+    return drill(st.drill, `${st.why.charAt(0).toUpperCase() + st.why.slice(1)} (${st.reading.toLowerCase()} ${pct})`, st.how);
+  }
+  if (w.kind === 'collisions') {
+    return drill('precision-park', `${hits} collision${hits === 1 ? '' : 's'} in your rated runs`, 'practise stopping exactly where you aim');
+  }
+  if (w.kind === 'strafe') {
+    const lv = table ? table.LEVELS.filter(l => l.focus === 'strafe' && open(l.id)).map(l => l.id)[0] : undefined;
+    if (lv) return { text: `Next: Level ${lv} ${levelName(lv)}. Your strafes drift (strafe ${pct}); slide sideways and stay on the line.`, href: '#level-' + lv };
+    return drill('heading-hold', `Your strafes drift (strafe ${pct})`, 'strafe both lanes holding a steady heading');
+  }
+  // the weakest level group: its slowest level that is open
+  const ids = [wg.slowestId].concat(wg.levelIds).filter(id => typeof id === 'number' && open(id));
+  const id = ids.length ? ids[0] : frontier();
+  const pace = typeof wg.meanParRatio === 'number' ? `run at ${Math.round(wg.meanParRatio * 100)}% of par pace` : `score ${pct}`;
+  return { text: `Next: Level ${id} ${levelName(id)}. Your ${wg.label || 'weakest'} levels ${pace}; this is where the time goes.`, href: '#level-' + id };
+}
+
 function generateCoachReport() {
   const scores = computeScores();
   const rr = currentRating();
@@ -192,7 +254,15 @@ function generateCoachReport() {
   trainingPlan.push('Aim for 15+ minutes of focused practice per session. Quality repetitions matter more than time spent.');
 
   const r0 = v => (v === null || v === undefined) ? null : Math.round(v);
+  const slowestId = weakGroup ? weakGroup.levelIds.map(id => rr.levels[id]).sort((a, b) => a.levelScore - b.levelScore)[0].levelId : null;
+  const nextScores = { smoothness: at('smoothness'), stability: at('stability'), strafe: at('strafe'), turn: at('turn'), recovery: at('recovery') };
+  const nextStep = coachNextStep({
+    scores: nextScores,
+    weakGroup: weakGroup ? { focus: weakGroup.focus, label: weakGroup.label, levelIds: weakGroup.levelIds.slice(), meanScore: weakGroup.meanScore, meanParRatio: weakGroup.meanParRatio, slowestId } : null,
+    collisions: windowHits, ratedLevels: rr.ratedLevels
+  }, isLevelUnlocked);
   return {
+    nextStep,                         // shown at the end of the report, not stored (persist.js)
     overallSummary, letterGrade: rr.grade, overallScore: rating,
     percentile: bandText, strengths, weaknesses,
     detailedAnalysis, trainingPlan, driverProfile,
@@ -252,11 +322,13 @@ function renderCoachPanel() {
   if (driverMetrics.totalInputs < 10 && !currentRating().ratedLevels) {
     var panel = document.getElementById('an-coach-panel');
     if (panel) {
+      const first = coachNextStep(null, isLevelUnlocked);
       panel.innerHTML = '<div class="coach-empty">' +
         '<span class="coach-empty-icon">' + ((window.RT_ICONS && window.RT_ICONS.target) || '') + '</span>' +
         '<h3>Coach Analysis</h3>' +
         '<p>Complete a level, or drive for at least 30 seconds. The coach reads your level times against par, then your driving style at speed, and builds a training plan from the weakest area.</p>' +
         '<p class="coach-empty-sub">Press Start, then drive around the field using your gamepad or keyboard.</p>' +
+        '<a class="coach-next" href="' + first.href + '">' + rtIconSafe('play') + 'Start with Level ' + first.href.replace('#level-', '') + '</a>' +
         '</div>';
     }
     _coachGenerated = false; // Allow re-render after driving
@@ -290,6 +362,7 @@ function renderCoachPanel() {
   ).join('');
 
   document.getElementById('coach-comparison-content').textContent = 'Loading previous data...';
+  renderNextStep(report.nextStep);
 
   staggerCoachSections(0);
   setTimeout(() => {
@@ -300,6 +373,17 @@ function renderCoachPanel() {
   renderCoachComparison(report);
   if (typeof window.rtNudgeExport === 'function') window.rtNudgeExport('Report saved — export your progress so you don\'t lose it.');
 }
+
+// The report's last section: one linked next step (a same-page hash: ui.js opens it and
+// closes this dialog). Built with textContent; the href comes from coachNextStep's fixed forms.
+function renderNextStep(step) {
+  const a = document.getElementById('coach-next');
+  if (!a || !step || !/^#(level-\d{1,2}|drill-[a-z-]{1,30}|daily)$/.test(step.href)) return;
+  a.setAttribute('href', step.href);
+  a.textContent = step.text;
+  a.insertAdjacentHTML('beforeend', rtIconSafe('arrowRight'));
+}
+function rtIconSafe(name) { return (window.rtIcon ? window.rtIcon(name) : ''); }
 
 // Compare this report with the previous stored one (if any).
 function renderCoachComparison(currentReport) {

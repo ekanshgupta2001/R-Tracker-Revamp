@@ -60,6 +60,25 @@
     return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
   }
 
+  // The quota chain after the cached 3D model, cheapest loss first. Each returns true if it
+  // changed anything (save() then tries to write again).
+  //   1. personal-best traces (driver.traces): the ghost and splits come back with the next best run
+  function dropTraces(s) {
+    var t = s.driver && s.driver.traces;
+    if (!t || typeof t !== 'object' || !Object.keys(t).length) return false;
+    s.driver.traces = {};
+    return true;
+  }
+  //   2. practice history: the newest 50 drill results and 30 daily-challenge days stay
+  function trimPractice(s) {
+    var changed = false;
+    [['drills', 50], ['daily', 30]].forEach(function (p) {
+      var arr = s.driver && s.driver[p[0]];
+      if (Array.isArray(arr) && arr.length > p[1]) { arr.splice(0, arr.length - p[1]); changed = true; }
+    });
+    return changed;
+  }
+  //   3. older history (coach reports, runs, attempts, reviews, theory history)
   // Drop the least valuable history so the state fits again. Returns true if anything changed.
   function trimForQuota(s) {
     var changed = false;
@@ -104,9 +123,13 @@
         console.warn('[RTStore] save failed:', e && e.message);
         return false;
       }
-      // Quota chain: (1) drop the cached 3D model, (2) trim history, (3) give up but keep state in memory.
+      // Quota chain: (1) drop the cached 3D model, (2) drop the personal-best traces,
+      // (3) trim drills to 50 and daily days to 30, (4) trim older history, (5) give up
+      // but keep state in memory.
       try { window.sessionStorage.removeItem(STL_KEY); backend.write(text); lastSaveError = null; return true; } catch (e2) { /* continue */ }
-      if (trimForQuota(state)) {
+      var steps = [dropTraces, trimPractice, trimForQuota];
+      for (var i = 0; i < steps.length; i++) {
+        if (!steps[i](state)) continue;
         try { backend.write(JSON.stringify(state)); lastSaveError = null; return true; } catch (e3) { /* continue */ }
       }
       lastSaveError = 'quota';

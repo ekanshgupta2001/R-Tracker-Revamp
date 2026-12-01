@@ -38,12 +38,19 @@
             <div class="hud-chip cp-chip" id="hud-cp">0/0</div>
             <div class="hud-chip acc-chip" id="hud-acc">100%</div>
           </div>
+          <!-- the split against the best run at the last checkpoint (js/teleop/levels.js showSplit) -->
+          <div class="hud-row hud-row-low">
+            <div class="hud-chip medal-chip" id="hud-medals" hidden></div>
+            <div class="hud-chip split-chip" id="hud-split" hidden></div>
+          </div>
         </div>
+        <!-- splits for screen readers: polite, at most one every 2.5 s -->
+        <p id="split-live" class="sr-live" aria-live="polite"></p>
         <div id="result-card">
           <div class="rc-medal" id="rc-medal"></div>
           <div class="rc-title" id="rc-title">Level Complete!</div>
           <div class="rc-level" id="rc-level">Level 1 &mdash; Straight Shot</div>
-          <div class="rc-stars">
+          <div class="rc-stars" id="rc-stars">
             <span class="rc-star" id="rc-s1">&#9733;</span>
             <span class="rc-star" id="rc-s2">&#9733;</span>
             <span class="rc-star" id="rc-s3">&#9733;</span>
@@ -52,7 +59,7 @@
           <div class="rc-delta" id="rc-delta"></div>
           <div class="rc-btns">
             <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
-            <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
+            <button class="btn" id="rc-list-btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span><span class="lb-text">Levels</span></button>
             <button class="btn active" id="rc-next-btn" onclick="nextLevel()">Next<span class="rt-icon" data-rt-icon="chevronRight"></span></button>
           </div>
         </div>
@@ -62,7 +69,7 @@
           <div class="fail-level" id="fail-level">Keep practicing!</div>
           <div class="fail-btns">
             <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
-            <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
+            <button class="btn" id="fail-list-btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span><span class="lb-text">Levels</span></button>
           </div>
         </div>
         <!-- Shown before a level's first attempt: the goal and the controls; the clock waits for Begin. -->
@@ -70,9 +77,11 @@
           <div class="rc-level" id="ready-level">Level 1</div>
           <div class="rc-title" id="ready-title">Straight Shot</div>
           <p class="ready-goal" id="ready-goal"></p>
+          <div class="ready-medals" id="ready-medals" role="list" aria-label="Medal targets" hidden></div>
+          <p class="ready-pb" id="ready-pb" hidden></p>
           <div class="ready-controls" id="ready-controls"></div>
           <div class="rc-btns">
-            <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>Levels</button>
+            <button class="btn" id="ready-list-btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span><span class="lb-text">Levels</span></button>
             <button class="btn active" id="ready-begin" onclick="beginAttempt()"><span class="rt-icon" data-rt-icon="play"></span>Begin attempt</button>
           </div>
         </div>
@@ -83,6 +92,7 @@
         <div id="mode-tabs">
           <button class="mode-tab active" id="tab-freedrive" onclick="switchMode('freedrive')">Free Drive</button>
           <button class="mode-tab" id="tab-levels" onclick="switchMode('levels')">Levels</button>
+          <button class="mode-tab" id="tab-drills" onclick="switchMode('drills')">Drills</button>
         </div>
         <div id="ctrl-bar">
           <button class="btn active" id="btn-mec" onclick="setDrive('mecanum')">Mecanum</button>
@@ -123,7 +133,7 @@
         <div class="stick stick-x" id="stick-r" aria-hidden="true"><span class="stick-knob"></span><span class="stick-lbl">Turn</span></div>
       </div>
     </aside>
-    <button id="panel-toggle" class="panel-handle" onclick="togglePanel()" aria-controls="sidebar-teleop levels-sidebar" aria-expanded="true" aria-label="Hide panel (P)" title="Hide panel (P)"><span class="rt-icon" data-rt-icon="chevronRight"></span><span class="ph-lbl">Hide panel</span></button>
+    <button id="panel-toggle" class="panel-handle" onclick="togglePanel()" aria-controls="sidebar-teleop levels-sidebar drills-sidebar" aria-expanded="true" aria-label="Hide panel (P)" title="Hide panel (P)"><span class="rt-icon" data-rt-icon="chevronRight"></span><span class="ph-lbl">Hide panel</span></button>
     <div id="sidebar-teleop">
       <div class="panel">
         <div class="ptitle">Match Timer</div>
@@ -238,7 +248,7 @@
           <div><b>H</b> — Hide / show the mini stats</div>
           <div><b>V</b> — Switch 2D / 3D view</div>
           <div><b>C</b> — 3D camera: orbit, chase, driver</div>
-          <div><b>Esc</b> — Leave a level</div>
+          <div><b>Esc</b> — Leave a level or drill</div>
         </div>
       </div>
     </div>
@@ -249,12 +259,43 @@
         <div class="ap-row"><span class="ap-lbl">Limit</span><span class="ap-val" id="ap-limit">—</span></div>
         <div class="ap-row"><span class="ap-lbl">Checkpoints</span><span class="ap-val" id="ap-cp">0/0</span></div>
         <div class="ap-row"><span class="ap-lbl">Accuracy</span><span class="ap-val" id="ap-acc">100%</span></div>
+        <div class="ap-row" id="ap-best-row" hidden><span class="ap-lbl">Best run</span><span class="ap-val" id="ap-best">—</span></div>
+        <div class="ap-row" id="ap-split-row" hidden><span class="ap-lbl">Split</span><span class="ap-val" id="ap-split">—</span></div>
+        <button class="btn ghost-toggle" id="ghost-toggle" onclick="togglePbGhost()" aria-pressed="true" hidden><span class="gt-swatch" aria-hidden="true"></span>Best-run ghost<span class="gt-state">On</span></button>
         <div class="ap-btns">
           <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
           <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>List</button>
         </div>
       </div>
+      <!-- Today's challenge (js/teleop/daily.js): drawn from the local date, never rated -->
+      <div id="daily-card" class="daily-card">
+        <div class="daily-head"><span class="rt-icon" data-rt-icon="flag"></span><span class="daily-title">Today's challenge</span><span class="daily-date" id="daily-date"></span></div>
+        <div class="daily-what" id="daily-what"></div>
+        <div class="daily-best" id="daily-best"></div>
+        <button class="btn active" id="daily-play" onclick="startDaily()"><span class="rt-icon" data-rt-icon="play"></span>Play today's challenge</button>
+      </div>
       <div id="lvl-list"></div>
+    </div>
+    <!-- Drills (js/teleop/drills.js): practice that is never rated -->
+    <div id="drills-sidebar">
+      <div id="drill-attempt" hidden>
+        <div class="ap-title" id="dp-name">Drill</div>
+        <div class="ap-row"><span class="ap-lbl">Progress</span><span class="ap-val" id="dp-progress">—</span></div>
+        <div class="ap-row"><span class="ap-lbl">Your best</span><span class="ap-val" id="dp-best">—</span></div>
+        <div class="ap-btns">
+          <button class="btn" onclick="retryLevel()"><span class="rt-icon" data-rt-icon="rotate"></span>Retry</button>
+          <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>List</button>
+        </div>
+      </div>
+      <div class="tier-header">Drills</div>
+      <p class="drill-note">Short exercises for one skill each. Practice only: drills never change your rating, stars or unlocks.</p>
+      <div id="drill-list"></div>
+      <div class="drill-seed">
+        <label for="drill-seed-input">Reaction seed</label>
+        <input id="drill-seed-input" class="rt-input" type="number" min="1" max="9999" step="1" inputmode="numeric" onchange="setDrillSeed(this.value)">
+        <button class="btn" onclick="rerollDrillSeed()"><span class="rt-icon" data-rt-icon="shuffle"></span>New seed</button>
+      </div>
+      <p class="drill-note">The same seed always gives the same order of targets, so a run can be repeated.</p>
     </div>
   </main>
 
@@ -329,6 +370,11 @@
           <div class="coach-section-label">Session Comparison</div>
           <div id="coach-comparison-content" class="coach-analysis-text">Loading previous data...</div>
         </div>
+        <!-- one linked next step (js/teleop/coach.js coachNextStep): a drill, a level or today's challenge -->
+        <div class="coach-section" id="cs-next">
+          <div class="coach-section-label">Your Next Step</div>
+          <a class="coach-next" id="coach-next" href="#daily">Today's challenge</a>
+        </div>
       </div>
       <div class="an-footer">
         <button class="btn" onclick="confirmResetMetrics()"><span class="rt-icon" data-rt-icon="rotate"></span>Reset</button>
@@ -348,7 +394,11 @@
   <script defer src="../js/teleop/input.js"></script>
   <script defer src="../js/teleop/touch.js"></script>
   <script defer src="../js/teleop/metrics.js"></script>
+  <script defer src="../js/teleop/ghost.js"></script>
   <script defer src="../js/teleop/levels.js"></script>
+  <script defer src="../js/teleop/daily.js"></script>
+  <script defer src="../js/teleop/drills.js"></script>
+  <script defer src="../js/teleop/modes.js"></script>
   <script defer src="../js/teleop/persist.js"></script>
   <script defer src="../js/teleop/coach.js"></script>
   <script defer src="../js/teleop/field-models.js"></script>

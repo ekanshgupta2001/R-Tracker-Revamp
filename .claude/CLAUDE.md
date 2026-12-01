@@ -150,7 +150,7 @@ R-Tracker/
 │   │   ├── lessons.js          # Lesson content (Phases 1-5, Advanced, Capstone) + renderer
 │   │   ├── code-rules.js       # rules-4: per-phase gates / weighted criteria / forbidden rules (functions over the parse model)
 │   │   └── phase5-kit.js       # RT_PHASE5_KIT — the "Debug Under Pressure" program with 5 seeded, checkable bugs
-│   ├── teleop/                 # field, robot, drive, timer, input, touch (on-screen sticks), metrics, levels, coach, field-models (3D shapes), view3d, ui
+│   ├── teleop/                 # field, robot, drive, timer, input, touch (on-screen sticks), metrics, ghost (personal-best traces), levels, daily (daily challenge), drills, modes (the three tabs), persist, coach, field-models (3D shapes), view3d, ui
 │   ├── pathplanner/            # canvas, waypoints, animation, codegen, ui
 │   ├── strategy.js
 │   └── utils/validators.js     # sanitizeHTML/sanitizeCode, isScore/isStars, validatePhasePatch
@@ -228,8 +228,9 @@ R-Tracker/
   in `tests/responsive.spec.js` checks it), and `--text-on-sky` + `--on-sky-shadow` for anything placed directly on the sky; accent
   text `--gold-text` / `--burgundy-text` (darkened on light glass); status `--good` / `--warn` / `--bad` /
   `--info` with `-soft` fills; `--medal-*`; `--chart-*`; `--sim-*` (every colour of the TeleOp 3D view: lights,
-  walls, HIVE, FLOWERS, robot, alliance bumpers, level overlay; `--sim-ghost-pb` / `--sim-split-*` reserved
-  for the practice ghost and splits); `--code-bg` / `--code-text` (code surfaces are
+  walls, HIVE, FLOWERS, robot, alliance bumpers, level overlay; `--sim-ghost-pb` is the personal-best ghost in
+  2D and 3D, `--sim-split-ahead` / `--sim-split-behind` the split chip on the level HUD — the same light values in
+  both themes because the HUD chips are dark in both); `--code-bg` / `--code-text` (code surfaces are
   navy in both themes). Primitives: `.rt-glass*`, `.rt-sheet`, `.rt-button-primary|secondary|ghost`,
   `.rt-input`, `.rt-pill*`, `.rt-modal(-backdrop)`, `.rt-code`, `.rt-stat`, `.rt-card-icon`, `.rt-label`,
   `.is-good|warn|bad|info`. No glows, no gradient text, no emoji — icons are inline SVG from
@@ -288,6 +289,20 @@ R-Tracker/
 - Schema 5 (2026-09-26): path-planner coordinates are on Pedro's 141.5 × 141.5 in field (the field
   image is the six tiles wall to wall); migration 5 scales older waypoints and control points by
   141.5 / 144 so each stays on the same spot of the image.
+- Schema 7 (2026-12-01): driver practice. `driver.traces` (`"<levelId>": { v: 1, ms, rs, q, cp, at }`: the
+  fastest completed, rated run's pose every 100 ms as delta-quantised integers — x/y in 0.05 ft steps,
+  heading in whole degrees with wrapped deltas, ≤ `LIMITS.tracePoints` 300 samples —, its time at each
+  checkpoint and the robot size; all traces ≤ `LIMITS.traceBytes` 48 KB as JSON, oldest `at` evicted),
+  `driver.drills` (`{ drillId, score 0–100, metrics, sessionId, timestamp }`, cap 200) and `driver.daily`
+  (one per local date: `{ date, levelId, variant: { xf, startHdg }, attempts, best: { timeMs, pathAccuracy,
+  collisions } | null, lastPlayed }`, cap 60). Migration 7 adds them empty. Import drops a malformed trace,
+  drill result or day with a warning (trace keys 1–12, integers in range, `q.length % 3 === 0`, positions on
+  the field, `cp` ascending and ≤ `ms`; known drill ids, transforms `rot180`/`mirror-x`/`mirror-y`, headings
+  0/90/180/−90, real calendar dates, one entry per date), trims the lists and fits the traces.
+  `hasProgress` counts them. `RTStore.save()`'s quota chain: STL cache → traces → drills to 50 and daily to
+  30 → the older history (`tests/store-quota.test.js`). **Practice never feeds the rating:** drill and daily
+  results live only in their own collections, never in `driver.runs`, `driver.levels`, `completedLevels`,
+  stars, unlocks or `stats.overallRating` (`tests/practice-isolation.test.js`).
 - `meta.teleopAlliance` (`'red'` | `'blue'`, default red): the TeleOp 3D view's bumper colour and
   driver-station side, written with `RTStore.update(fn, { silent: true })` (not an unsaved change). A meta
   UI flag, like `firstRunDismissed`: no schema bump; `fillDefaults` supplies it and `validateImport`
@@ -419,8 +434,8 @@ R-Tracker/
   on-screen sticks (`js/teleop/touch.js`: left = drive/strafe, right = turn; shown by `html.rt-touch`,
   hidden while a gamepad is connected) that write `touchInp`, which `updateBot()` reads between the
   gamepad and the keyboard through the same deadzone and latency buffer — so touch runs are rated like
-  any other. `#app` is a grid: the mode tabs over the field, the control bar
-  and mini stats under it, the sticks either side, and the Free Drive / Levels panel on the right behind a
+  any other. `#app` is a grid: the mode tabs (Free Drive, Levels, Drills) over the field, the control bar
+  and mini stats under it, the sticks either side, and the mode's panel on the right behind a
   handle joined to its edge (`#panel-toggle`, key `P`, `togglePanel()` in `ui.js`; not remembered, and picking
   a mode unfolds it). Folding the panel turns the tabs, controls, mini stats and sticks into one column on the
   right (`#ctrl-col`, which is `display: contents` while the panel is open), joined to the handle, and the
@@ -432,6 +447,45 @@ R-Tracker/
   and the controls for the input in use; `lvl.phase === 'ready'`, frozen, untimed) until Begin attempt
   (Enter / Space); Retry calls `startCountdown()` and skips the card. 12 levels across
   4 tiers with star ratings, all routed in the ring around the frame (a unit test checks the clearances).
+- **Modes and runs (`js/teleop/modes.js`, TeleOp only).** `MODES` maps each mode to its tab, its panel
+  (`#sidebar-teleop`, `#levels-sidebar`, `#drills-sidebar`) and what entering it does; `switchMode()` is
+  data-driven. `RUN_MODES` = levels and drills; `isRunMode()` is true in them: the ready card, the countdown
+  with the robot frozen, Esc back to the list. F / T / Space stay Free Drive only; L toggles Free Drive ↔
+  Levels. The run on the field is `lvl` (`js/teleop/levels.js`, which Home also loads, so it stays
+  declarations with no side effects and no name may collide with `index.html`'s inline script); `lvl.kind`
+  is `'level'`, `'daily'` (`lvl.def` is the day's variant) or `'drill'` (state in `lvl.drill`), all set up by
+  `resetRun()`. Hashes `#level-N`, `#drill-<id>` and `#daily` open their mode with the ready card, on load and
+  on `hashchange` (`openFromHash()` in `ui.js`, which closes the Driver Report first), then are dropped.
+- **Personal best (`js/teleop/ghost.js`, DOM-free).** Every level attempt is sampled every 100 ms of level
+  time into preallocated arrays (no per-frame allocation); a completed, rated run (default physics, as
+  `isRated()` reads it) faster than the stored one replaces `driver.traces[id]`. The best run replays as a
+  gold ghost (`--sim-ghost-pb`, a denser band on its front edge so the heading reads) in 2D and in 3D
+  (`buildLevelOverlay`'s `setPbGhost`, the same `ghostFade` rules as the pace ghost); `#ghost-toggle` hides it
+  for the page (not stored). At each checkpoint the split against the best run ("+0.8 s" behind, "−0.3 s"
+  ahead) shows on the HUD's bottom row and in the attempt panel, and a polite live region (`#split-live`)
+  speaks at most one split every 2.5 s.
+- **Medal targets.** `medalTargets(def)` and `starsFor(accuracy, timeFraction)` (levels.js) are the only star
+  rule: gold ≥ 95% on the line and ≤ 0.50 × the limit (par pace), silver ≥ 85% and ≤ 0.65 ×, bronze any finish
+  (`tests/medals.test.js` checks it against the old inline thresholds on a grid). The ready card lists all
+  three with the accuracy each needs (times rounded down to a tenth, never a promise the rule does not keep);
+  the HUD's medal chip lights the best one still reachable as the clock runs.
+- **Drills (`js/teleop/drills.js`).** Precision park (stop fully inside a box at a set heading; the box leaves
+  12, 8, then 4 in to spare; score from centring, heading and time), heading hold (strafe two lanes holding
+  ±5°, turning at the corner; score from the share of moving time in tolerance and lane deviation) and
+  reaction (six of eight targets in an order drawn from a seeded mulberry32; the seed is shown, editable and
+  re-rollable, Retry repeats it; score from the time to reach each against a route round the HIVE; the
+  reaction is read off the RAW input — the newest `inputBuffer` entry — before the 80 ms latency). Pure,
+  unit-tested scorers and geometry (`tests/drills.test.js`: every start, box, lane and target clear of
+  `COLLISION_ZONES` and the walls, every target reachable). Each has a ready card, HUD, result card and a best
+  (over default-physics results). Results go to `driver.drills` only: **never rated.**
+- **Daily challenge (`js/teleop/daily.js`, `window.RTDaily`, DOM-free).** The key is the LOCAL date
+  (`getFullYear/getMonth/getDate`, never `toISOString`); FNV-1a of `'rt-daily-v1|' + key` seeds mulberry32,
+  which draws the level (1–12, whatever is unlocked), a transform — `rot180` always (the elements map onto
+  themselves), a mirror only when the mirrored path passes the level clearance rule — and the start heading
+  (0/90/180/−90). "Today's challenge" sits at the top of the Levels panel. A daily run is a level run with
+  `lvl.kind === 'daily'`: medals and the 3D overlay follow the variant, but it never calls
+  `recordLevelAttempt`, never changes stars or unlocks and never shows a rating change; the day's best (higher
+  medal, then faster) goes to `driver.daily`. Test hook `window.RT_DAILY_DATE`.
 - **Physics (`js/teleop/drive.js`) models a real 435 RPM mecanum drivetrain.** Defaults: 6.5 ft/s,
   strafe at 80% of forward, 380 °/s spin (190 °/s while driving flat out, because the wheel-power
   normalisation shares the motors), 20 ft/s² traction cap, 20 ft/s² BRAKE-mode braking, 0.2 s
@@ -487,7 +541,11 @@ R-Tracker/
   read-only summary (incl. where the robot and the next checkpoint project on screen). `switchMode()` and the touch sticks
   re-lay out through `relayout()` (ui.js), so the 3D canvas follows them.
 - The driver coach is rule-based (`js/teleop/coach.js`), not an LLM. Reports persist to
-  `driver.coachReports`.
+  `driver.coachReports`. The report ends with ONE linked next step, `coachNextStep(report or scores,
+  unlocked)` → `{ text, href }`, from the weakest reading under 75: stability → heading hold, turn precision,
+  smoothness or collisions → precision park, recovery → reaction, strafe → Level 2 (a strafing level), a weak
+  level group → its slowest open level; no reading → the furthest level open; nothing weak → `#daily`. It is
+  shown, not stored (`tests/coach-next.test.js`).
 - **Driver rating measures outcomes, not style.** Every level attempt appends a run record to
   `driver.runs` (`levelId, sessionId, completed, timeMs, pathAccuracy, collisions, atSpeedFraction,
   styleMetrics, physics, rated, timestamp`). `js/driver-rating.js` scores a run from time against par
@@ -527,10 +585,14 @@ R-Tracker/
   fixture in `fixtures/code-samples/` plus `labels.json` agreement ≥ 90%, lesson-snippet paste flagged,
   the never-executes source scan), `phase5-kit.test.js` (one-bug-fixed matrix must be diagonal),
   `grader.test.js` (theory fixtures + attacks + the paraphrase set, matcher and negation cases),
-  `schema-import.test.js` (verified-without-proof downgrade, schema 6 theory fields), `quiz.spec.js`,
+  `schema-import.test.js` (verified-without-proof downgrade, schema 6 theory fields, schema 7 practice), `quiz.spec.js`,
   and the MC-lock / hint-paste / restored-card cases in `curriculum.spec.js`. To run
   Playwright specs concurrently with `npm test`, use a scratch config that re-exports
   `playwright.config.js` with another port, an absolute `webServer.command` and `cwd`.
+- Driver practice: `ghost.test.js`, `medals.test.js`, `drills.test.js`, `daily.test.js` (400 consecutive days
+  clear), `coach-next.test.js`, `practice-isolation.test.js`, `store-quota.test.js`, and `practice.spec.js`
+  (ghost + splits, medal targets at 360 px, every drill scripted, the daily challenge pinned with
+  `RT_DAILY_DATE`, the coach link, export → import of all three collections).
 - Tests navigate with `page.goto`, never by clicking sidebar links (the page transition can delay
   navigation; `tests/responsive.spec.js` is the one place that clicks links, to test the transition). Wait on app globals with `waitForFunction`, never on `networkidle`.
 

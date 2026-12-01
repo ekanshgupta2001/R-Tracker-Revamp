@@ -88,9 +88,10 @@ let _trk = {
 let prevRatingBeforeLevel = null;
 let metricsVisible = true;
 
-// The accumulators a sample belongs to: the session, plus the run if one is live.
+// The accumulators a sample belongs to: the session, plus the run (a level, the daily
+// challenge or a drill) if one is live.
 function styleTargets() {
-  const runActive = typeof lvl !== 'undefined' && appMode === 'levels' && lvl.phase === 'attempt' && lvl.style;
+  const runActive = typeof lvl !== 'undefined' && isRunMode() && lvl.phase === 'attempt' && lvl.style;
   return runActive ? [driverMetrics.style, lvl.style] : [driverMetrics.style];
 }
 
@@ -120,7 +121,7 @@ function flushTurnTracker() { finalizeTurnSettle(); }
 // True while the robot is within a checkpoint's reach — a wall hit there is the
 // level's geometry, not the driver (some checkpoints sit within a robot-width of a wall).
 function nearLevelCheckpoint() {
-  if (typeof lvl === 'undefined' || appMode !== 'levels' || lvl.phase !== 'attempt') return false;
+  if (typeof lvl === 'undefined' || !isRunMode() || lvl.phase !== 'attempt') return false;
   const def = getLevelDef();
   if (!def) return false;
   const reach = LVL_CP_RADIUS + 0.5;

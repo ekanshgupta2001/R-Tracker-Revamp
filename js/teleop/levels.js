@@ -31,11 +31,49 @@ const LEVELS = [
   { id:12, tier:'Expert',       name:'The Gauntlet',   timeLimit:26, path:[{x:-3,y:-4.4,h:-4},{x:-3.25,y:-1,h:-131},{x:-4.4,y:-2,h:1},{x:-4.25,y:4.25,h:86},{x:-2,y:4.4,h:91},{x:4.25,y:4.25,h:176},{x:4.4,y:2,h:-159},{x:3.25,y:-1,h:180},{x:3.25,y:-4,h:-108},{x:2,y:-4.4,h:-90},{x:-3,y:-4.4,h:-90}] },
 ];
 
+// ── Medal targets ─────────────────────────────────────────────────────────
+// A completed run earns one medal (1–3 stars): gold needs 95% on the line and at most
+// half the time limit (the limit is 2 × par, so gold is par pace: js/level-table.js),
+// silver 85% and 65% of the limit, bronze any finish. starsFor() is the rule
+// finishLevel() applies and medalTargets() what the ready card and the HUD show, so
+// what is shown is what is scored.
+const LEVEL_MEDALS = [
+  { medal: 'gold',   label: 'Gold',   stars: 3, timeFrac: 0.50, accuracy: 0.95 },
+  { medal: 'silver', label: 'Silver', stars: 2, timeFrac: 0.65, accuracy: 0.85 },
+  { medal: 'bronze', label: 'Bronze', stars: 1, timeFrac: 1,    accuracy: 0 },
+];
+
+// Stars (1–3) for a completed run: accuracy 0–1, timeFraction = time / limit.
+function starsFor(accuracy, timeFraction) {
+  for (let i = 0; i < LEVEL_MEDALS.length - 1; i++) {
+    const m = LEVEL_MEDALS[i];
+    if (accuracy >= m.accuracy && timeFraction <= m.timeFrac) return m.stars;
+  }
+  return 1;
+}
+
+// The three targets for a level definition, best first. timeS is the exact threshold;
+// shownS is it rounded down to a tenth (what the card and HUD print, never a promise
+// the run does not keep).
+function medalTargets(def) {
+  return LEVEL_MEDALS.map(m => {
+    const timeS = def.timeLimit * m.timeFrac;
+    return { medal: m.medal, label: m.label, stars: m.stars, timeS: timeS, shownS: Math.floor(timeS * 10 + 1e-9) / 10, accuracy: m.accuracy };
+  });
+}
+
+// 'freedrive' | 'levels' | 'drills' (js/teleop/modes.js switches it; isRunMode() is
+// true for the two whose runs use `lvl`).
 let appMode = 'freedrive';
 let completedLevels = {};
+// The run on the field: a level, the daily challenge or a drill (kind), and its phase:
+// select → ready (the card; robot frozen, untimed) → countdown → attempt → result | fail.
 let lvl = {
   phase: 'select',
-  id: null,
+  kind: 'level',   // 'level' | 'daily' (def is the day's variant) | 'drill' (js/teleop/drills.js; state in drill)
+  id: null,        // level id, or the drill id
+  def: null,       // the daily challenge's level definition
+  drill: null,
   countdownVal: 3,
   countdownTs: 0,
   elapsed: 0,
@@ -46,7 +84,21 @@ let lvl = {
   ghostT: 0,
   style: null,     // this attempt's style accumulator (metrics.js newStyleAcc)
   physics: null,   // the physics the attempt was driven at
+  pb: null,        // the level's personal best: { dec (RTGhost.decode), ms, rs, cp } or null
+  cpTimes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],   // this attempt's time (ms) at each checkpoint
+  split: null,     // the latest split against the best run: { cp, cls, text }
+  medalIdx: -2,    // the medal the HUD highlights (index into medalTargets; -1 = none left)
 };
+
+// ── Personal best: the ghost and the splits (js/teleop/ghost.js) ──────────
+// The recorder is made on first use (this file is also loaded by Home, which has no
+// RTGhost); the pose object is reused every frame.
+let pbRecorder = null;
+let pbGhostOn = true;                    // the ghost toggle; the splits show either way
+const _pbPose = { x: 0, y: 0, h: 0, rs: 18 };
+const _simColours = { cls: null, values: {} };
+const SPLIT_ANNOUNCE_GAP_MS = 2500;      // screen readers hear at most one split per gap
+const _splitSay = { last: -1e9, timer: null, text: '' };
 
 // ── Angle Helpers ─────────────────────────────────────────────────────────
 function normAngle(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
@@ -111,9 +163,10 @@ function distToPath(rx, ry, path) {
 
 // ── Level Drawing ─────────────────────────────────────────────────────────
 function drawLevelOverlay() {
-  if (appMode !== 'levels') return;
+  if (!isRunMode()) return;
   if (lvl.phase === 'select') return;
-  const def = LEVELS.find(l => l.id === lvl.id);
+  if (lvl.kind === 'drill') { drawDrillOverlay(); return; }
+  const def = getLevelDef();
   if (!def) return;
   const path = def.path;
   const s = cvsSize / FIELD_FT;
@@ -213,6 +266,8 @@ function drawLevelOverlay() {
     ctx.restore();
   }
 
+  drawPbGhost2D(s, ftx, fty);
+
   if (lvl.phase === 'attempt' && lvl.nextCp < path.length) {
     const target = path[lvl.nextCp];
     const dx = target.x - bot.x, dy = target.y - bot.y;
@@ -253,9 +308,139 @@ function drawLevelOverlay() {
   ctx.restore();
 }
 
+// The personal-best ghost's pose at this moment of the attempt (written into a reused
+// object, with the robot size the best run was driven at), or null when there is no
+// best run for this level, the toggle hides it, or no attempt is running. The 3D view
+// reads it too (js/teleop/view3d.js).
+function pbGhostPose() {
+  if (!pbGhostOn || !lvl.pb || lvl.phase !== 'attempt' || typeof RTGhost === 'undefined') return null;
+  if (!RTGhost.poseAt(lvl.pb.dec, lvl.elapsed * 1000, _pbPose)) return null;
+  _pbPose.rs = lvl.pb.rs;
+  return _pbPose;
+}
+
+// A --sim-* token's colour for the 2D canvas, re-read only when the theme class on
+// <html> changes.
+function simColour(name) {
+  const root = document.documentElement;
+  if (_simColours.cls !== root.className) { _simColours.cls = root.className; _simColours.values = {}; }
+  if (!(name in _simColours.values)) _simColours.values[name] = getComputedStyle(root).getPropertyValue(name).trim();
+  return _simColours.values[name];
+}
+
+// 2D: a translucent square turned to the best run's heading, with a denser band on
+// its front edge — gold where the pace ghost is a plain blue square.
+function drawPbGhost2D(s, ftx, fty) {
+  const p = pbGhostPose();
+  const colour = p && simColour('--sim-ghost-pb');
+  if (!colour) return;
+  const r = (p.rs / 24) * s;
+  ctx.save();
+  ctx.translate(ftx(p.x), fty(p.y));
+  ctx.rotate(p.h * Math.PI / 180);
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = colour;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.fillRect(-r, -r, r * 2, r * 0.32);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-r, -r, r * 2, r * 2);
+  ctx.restore();
+}
+
+// The stored best run for a level, decoded once when the attempt is prepared.
+function loadPersonalBest(id) {
+  if (typeof RTGhost === 'undefined' || typeof getTrace !== 'function') return null;
+  const t = getTrace(id);
+  const dec = t ? RTGhost.decode(t) : null;
+  return dec ? { dec: dec, ms: t.ms, rs: t.rs, cp: t.cp.slice() } : null;
+}
+
+// A split at checkpoint `cp` against the best run: on the HUD chip, in the attempt panel,
+// and for screen readers through a polite live region that speaks at most one split per
+// SPLIT_ANNOUNCE_GAP_MS (a newer split replaces one still waiting).
+function showSplit(cp, deltaMs) {
+  const sp = RTGhost.split(deltaMs);
+  lvl.split = { cp: cp, cls: sp.cls, text: sp.text };
+  const chip = document.getElementById('hud-split');
+  if (chip) {
+    chip.textContent = 'CP ' + cp + ' ' + sp.text;
+    chip.className = 'hud-chip split-chip split-' + sp.cls;
+    chip.hidden = false;
+  }
+  renderPbRows();
+  announceSplit('Checkpoint ' + cp + ': ' + sp.words + '.');
+}
+
+function announceSplit(text) {
+  _splitSay.text = text;
+  if (_splitSay.timer) return;
+  const wait = Math.max(0, _splitSay.last + SPLIT_ANNOUNCE_GAP_MS - performance.now());
+  _splitSay.timer = setTimeout(() => {
+    _splitSay.timer = null;
+    _splitSay.last = performance.now();
+    const el = document.getElementById('split-live');
+    if (el) el.textContent = _splitSay.text;
+  }, wait);
+}
+
+function hideSplit() {
+  lvl.split = null;
+  const chip = document.getElementById('hud-split');
+  if (chip) chip.hidden = true;
+}
+
+function togglePbGhost() {
+  pbGhostOn = !pbGhostOn;
+  renderLevelsSidebar();
+}
+
+// After a completed run: keep its trace when it is rated (default physics) and faster
+// than the stored best. Returns what the result card says about it.
+function savePersonalBest(run) {
+  const prevMs = lvl.pb ? lvl.pb.ms : null;
+  const out = { prevMs: prevMs, newBest: false, rated: false };
+  if (!run.completed || typeof RTGhost === 'undefined' || !pbRecorder) return out;
+  // rated as js/driver-rating.js isRated() reads it: flagged at record time and at the defaults
+  out.rated = run.rated !== false && RT_LEVEL_TABLE.isDefaultPhysics(run.physics);
+  if (!out.rated || (prevMs !== null && run.timeMs >= prevMs)) return out;
+  const ncp = Math.max(0, lvl.nextCp - 1);
+  const trace = RTGhost.toTrace(pbRecorder, run.timeMs, cfg.robotSz, lvl.cpTimes.slice(0, ncp), Date.now());
+  out.newBest = recordTrace(lvl.id, trace);
+  return out;
+}
+
 // ── Level Logic ───────────────────────────────────────────────────────────
-function getLevelDef() { return LEVELS.find(l => l.id === lvl.id) || null; }
+// The definition the run drives: a LEVELS entry, the daily variant, or null for a drill.
+function getLevelDef() {
+  if (lvl.kind === 'daily') return lvl.def;
+  if (lvl.kind === 'drill') return null;
+  return LEVELS.find(l => l.id === lvl.id) || null;
+}
 function isLevelUnlocked(id) { return id === 1 || !!completedLevels[id - 1]; }
+
+// What every run (level, daily challenge, drill) starts from: the robot on its start
+// (facing startHdg, else north), the clock at zero, fresh per-run accumulators and the
+// physics it is driven at, no card and no countdown showing.
+function resetRun(kind, id, start, startHdg) {
+  lvl.kind = kind; lvl.id = id;
+  lvl.def = null; lvl.drill = null; lvl.pb = null;
+  lvl.countdownVal = 3; lvl.elapsed = 0;
+  lvl.nextCp = 1; lvl.cpCooldown = 0.4;
+  lvl.accInside = 0; lvl.accFrames = 0; lvl.ghostT = 0;
+  resetRobot();
+  bot.x = start.x; bot.y = start.y;
+  if (typeof startHdg === 'number') bot.hdg = startHdg;
+  driverMetrics.pendingReactionTs = null;
+  // Per-run diagnostics (sampled once the attempt starts) and the physics the run
+  // was driven at: par times assume the defaults, so a run at other settings is
+  // stored but not rated (js/level-table.js).
+  lvl.style = newStyleAcc();
+  lvl.physics = { maxSpd: cfg.maxSpd, turnRate: cfg.turnRate, accel: cfg.accel, braking: cfg.braking, inputDelay: cfg.inputDelay };
+  hideSplit();
+  hideCards();
+  document.getElementById('countdown-overlay').classList.remove('visible');
+  if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
+}
 
 // A level starts in two steps. startLevel() (the level list, Next, Home's
 // #level-N link) puts the robot on the start and shows the ready card: the goal
@@ -263,27 +448,17 @@ function isLevelUnlocked(id) { return id === 1 || !!completedLevels[id - 1]; }
 // startCountdown() (Retry, and Begin) goes straight to 3-2-1.
 function prepareLevel(id) {
   if (!isLevelUnlocked(id)) return false;
-  lvl.id = id;
-  lvl.countdownVal = 3; lvl.elapsed = 0;
-  lvl.nextCp = 1; lvl.cpCooldown = 0.4;
-  lvl.accInside = 0; lvl.accFrames = 0; lvl.ghostT = 0;
-
-  const def = getLevelDef();
-  const spawn = def.path[0];
-  resetRobot();
-  bot.x = spawn.x; bot.y = spawn.y;
-
+  const def = LEVELS.find(l => l.id === id);
+  if (!def) return false;
+  resetRun('level', id, def.path[0]);
   prevRatingBeforeLevel = computeOverallRating();
-  driverMetrics.pendingReactionTs = null;
-  // Per-run diagnostics (sampled once the attempt starts) and the physics the run
-  // was driven at: par times assume the defaults, so a run at other settings is
-  // stored but not rated (js/level-table.js).
-  lvl.style = newStyleAcc();
-  lvl.physics = { maxSpd: cfg.maxSpd, turnRate: cfg.turnRate, accel: cfg.accel, braking: cfg.braking, inputDelay: cfg.inputDelay };
-
-  hideCards();
-  document.getElementById('countdown-overlay').classList.remove('visible');
-  if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
+  // The best run to race, and this run's trace from the start pose (the robot waits there).
+  lvl.pb = loadPersonalBest(id);
+  if (typeof RTGhost !== 'undefined') {
+    if (!pbRecorder) pbRecorder = new RTGhost.Recorder();
+    pbRecorder.reset();
+    pbRecorder.sample(0, bot.x, bot.y, bot.hdg);
+  }
   return true;
 }
 
@@ -292,11 +467,46 @@ function startCountdown(id) {
   runCountdown();
 }
 
+// The HUD's medal chip for this run: built once, then renderMedalHud() moves the
+// highlight to the best medal still reachable as the clock runs.
+function buildMedalHud(def) {
+  const el = document.getElementById('hud-medals');
+  if (!el) return;
+  el.innerHTML = medalTargets(def).map(t =>
+    `<span class="hm hm-${t.medal}"><i class="hm-dot" aria-hidden="true"></i><b class="hm-name">${t.label}</b>` +
+    `${t.shownS.toFixed(t.medal === 'bronze' ? 0 : 1)}s<span class="hm-acc">${t.accuracy ? ' · ' + Math.round(t.accuracy * 100) + '%' : ''}</span></span>`).join('');
+  el.hidden = false;
+  lvl.medalIdx = -2;
+  renderMedalHud(def);
+}
+
+function renderMedalHud(def) {
+  const el = document.getElementById('hud-medals');
+  if (!el || el.hidden) return;
+  const targets = medalTargets(def);
+  let idx = targets.findIndex(t => lvl.elapsed <= t.shownS);
+  if (idx === lvl.medalIdx) return;
+  lvl.medalIdx = idx;
+  Array.prototype.forEach.call(el.children, (c, i) => {
+    c.classList.toggle('on', i === idx);
+    c.classList.toggle('gone', idx === -1 || i < idx);
+  });
+}
+
 function runCountdown() {
   lvl.phase = 'countdown';
+  const def = getLevelDef();
+  if (def) buildMedalHud(def);
+  else document.getElementById('hud-medals').hidden = true;      // drills score, they have no medals
   document.getElementById('level-hud').style.display = 'block';
   showCountdown(3);
-  renderLevelsSidebar();
+  renderRunSidebar();
+}
+
+// The panel of the mode the run belongs to.
+function renderRunSidebar() {
+  if (lvl.kind === 'drill' || appMode === 'drills') { if (typeof renderDrillsSidebar === 'function') renderDrillsSidebar(); }
+  else renderLevelsSidebar();
 }
 
 function startLevel(id) {
@@ -308,32 +518,68 @@ function startLevel(id) {
 }
 
 function beginAttempt() {
-  if (appMode !== 'levels' || lvl.phase !== 'ready') return;
+  if (!isRunMode() || lvl.phase !== 'ready') return;
   hideCards();
   runCountdown();
 }
 
 // The controls line follows the input the student is using: a connected gamepad,
 // the on-screen sticks (html.rt-touch, js/teleop/touch.js), else the keyboard.
-function readyControlsHTML() {
+function readyControlsHTML(noun) {
   const cls = document.documentElement.classList;
   const rows = cls.contains('rt-gamepad')
     ? [['Left stick', 'drive and strafe'], ['Right stick', 'turn']]
     : cls.contains('rt-touch')
       ? [['Left stick', 'drive and strafe'], ['Right stick', 'turn left / right']]
-      : [['W / S', 'forward / back'], ['A / D', 'strafe left / right'], ['← / →', 'turn left / right'], ['Esc', 'leave the level']];
+      : [['W / S', 'forward / back'], ['A / D', 'strafe left / right'], ['← / →', 'turn left / right'], ['Esc', 'leave the ' + (noun || 'level')]];
   return rows.map(r => `<div class="ready-key"><b>${r[0]}</b><span>${r[1]}</span></div>`).join('');
+}
+
+// The medal row on the ready card: each medal's time and the accuracy it needs.
+function readyMedalsHTML(def) {
+  const icon = (window.RT_ICONS && window.RT_ICONS.medal) || '';
+  return medalTargets(def).map(t =>
+    `<div class="rm rm-${t.medal}" role="listitem"><span class="rm-icon" aria-hidden="true">${icon}</span>` +
+    `<b class="rm-name">${t.label}</b><span class="rm-time">${t.medal === 'bronze' ? 'finish in ' + t.shownS.toFixed(0) : '≤ ' + t.shownS.toFixed(1)} s</span>` +
+    `<span class="rm-acc">${t.accuracy ? Math.round(t.accuracy * 100) + '% on the line' : 'any line'}</span></div>`).join('');
 }
 
 function showReadyCard(def) {
   const cps = def.path.length - 1;
-  const gold = Math.round(def.timeLimit * 0.5);
-  document.getElementById('ready-level').textContent = `Level ${def.id} · ${def.tier}`;
+  const ch = def.daily;
+  document.getElementById('ready-level').textContent = ch ? `Today's challenge · ${dailyDateLabel(ch.date)}` : `Level ${def.id} · ${def.tier}`;
   document.getElementById('ready-title').textContent = def.name;
-  document.getElementById('ready-goal').textContent =
-    `Drive through ${cps} checkpoint${cps === 1 ? '' : 's'} in order within ${def.timeLimit}s. ` +
-    `Stay on the dotted line: three stars need ${gold}s or less and 95% accuracy. The clock starts after the countdown.`;
-  document.getElementById('ready-controls').innerHTML = readyControlsHTML();
+  document.getElementById('ready-goal').textContent = (ch
+    ? `Level ${def.id}, ${RTDaily.XF_WORDS[ch.xf]}, starting facing ${RTDaily.HDG_WORDS[ch.startHdg]}. `
+    : '') +
+    `Drive through ${cps} checkpoint${cps === 1 ? '' : 's'} in order within ${def.timeLimit}s and stay on the dotted line. ` +
+    `The clock starts after the countdown.` + (ch ? ' Practice only: never rated, no stars.' : '');
+  const medals = document.getElementById('ready-medals');
+  medals.innerHTML = readyMedalsHTML(def);
+  medals.hidden = false;
+  const pb = document.getElementById('ready-pb');
+  if (ch) {
+    const day = getDaily(ch.date);
+    pb.textContent = day && day.best ? `Today's best: ${(day.best.timeMs / 1000).toFixed(2)}s over ${day.attempts} attempt${day.attempts === 1 ? '' : 's'}.` : '';
+  } else {
+    pb.textContent = lvl.pb ? `Your best: ${(lvl.pb.ms / 1000).toFixed(2)}s. Its ghost drives with you.` : '';
+  }
+  pb.hidden = !pb.textContent;
+  openReadyCard('level');
+}
+
+// The list buttons on the cards go back to the run's list: "Levels" or "Drills".
+function setListButtons(label) {
+  ['ready-list-btn', 'rc-list-btn', 'fail-list-btn'].forEach(id => {
+    const el = document.querySelector('#' + id + ' .lb-text');
+    if (el) el.textContent = label;
+  });
+}
+
+// Show the ready card (its text already set) and put focus on Begin attempt.
+function openReadyCard(noun) {
+  document.getElementById('ready-controls').innerHTML = readyControlsHTML(noun);
+  setListButtons(noun === 'drill' ? 'Drills' : 'Levels');
   const card = document.getElementById('ready-card');
   card.style.display = 'block';
   requestAnimationFrame(() => {
@@ -366,13 +612,16 @@ function showCountdown(n) {
 }
 
 function updateLevel(dt) {
-  if (appMode !== 'levels') return;
+  if (!isRunMode()) return;
   if (lvl.phase !== 'attempt') return;
+  if (lvl.kind === 'drill') { updateDrill(dt); return; }
   const def = getLevelDef();
   if (!def) return;
 
   lvl.elapsed += dt;
   lvl.ghostT = Math.min(1, lvl.elapsed / def.timeLimit);
+  const tMs = lvl.elapsed * 1000;
+  if (pbRecorder && lvl.kind === 'level') pbRecorder.sample(tMs, bot.x, bot.y, bot.hdg);
 
   const dist = distToPath(bot.x, bot.y, def.path);
   if (dist < LVL_ACC_TOL) lvl.accInside++;
@@ -390,6 +639,8 @@ function updateLevel(dt) {
       const hitIdx = lvl.nextCp;
       lvl.nextCp++;
       lvl.cpCooldown = 0.3;
+      lvl.cpTimes[hitIdx - 1] = Math.round(tMs);
+      if (lvl.pb && lvl.pb.cp.length >= hitIdx) showSplit(hitIdx, tMs - lvl.pb.cp[hitIdx - 1]);
       if (lvl.nextCp >= def.path.length) {
         console.log(`[Level ${lvl.id}] Waypoint ${hitIdx} hit (dist: ${cpDist.toFixed(3)}ft). ALL WAYPOINTS COMPLETE → LEVEL PASSED`);
         finishLevel(true); return;
@@ -433,15 +684,16 @@ function finishLevel(success) {
 
   console.log(`[Level ${lvl.id}] Finished: ${success ? 'PASSED' : 'FAILED (time out)'}. Waypoints hit: ${Math.max(0, lvl.nextCp - 1)}/${def.path.length - 1}. Accuracy: ${Math.round(avgAcc * 100)}%. Time: ${lvl.elapsed.toFixed(1)}s / ${def.timeLimit}s. Collisions: ${run.collisions}`);
 
+  // The daily challenge is practice: its own record (driver.daily), never recordLevelAttempt,
+  // never stars, unlocks or a rating change.
+  if (lvl.kind === 'daily') { finishDaily(success, avgAcc, run, def); return; }
+
   if (!success) {
     recordLevelAttempt(lvl.id, { success: false, run });
     lvl.phase = 'fail';
     showFailCard(def, avgAcc);
   } else {
-    let starCount;
-    if      (avgAcc >= 0.95 && timeFrac <= 0.50) starCount = 3;
-    else if (avgAcc >= 0.85 && timeFrac <= 0.65) starCount = 2;
-    else                                          starCount = 1;
+    const starCount = starsFor(avgAcc, timeFrac);
     const stars = [starCount >= 1, starCount >= 2, starCount >= 3];
 
     const prev = completedLevels[lvl.id];
@@ -453,9 +705,10 @@ function finishLevel(success) {
     driverMetrics.levelsCompleted++;
 
     recordLevelAttempt(lvl.id, { success: true, stars: starCount, time: lvl.elapsed, accuracy: avgAcc, run });
+    const pbInfo = savePersonalBest(run);
 
     lvl.phase = 'result';
-    showResultCard(stars, avgAcc, lvl.elapsed, def, run);
+    showResultCard(stars, avgAcc, lvl.elapsed, def, run, pbInfo);
   }
   lvl.style = null;
 
@@ -463,13 +716,15 @@ function finishLevel(success) {
   renderLevelsSidebar();
 }
 
-function showResultCard(stars, acc, time, def, run) {
+function showResultCard(stars, acc, time, def, run, pbInfo) {
   const starCount = stars.filter(Boolean).length;
   const medals     = ['', 'bronze', 'silver', 'gold'];
   const medalLabel = ['', 'Bronze!', 'Silver!', 'Gold!'];
 
   const card = document.getElementById('result-card');
   card.className = medals[starCount];
+  document.getElementById('rc-stars').hidden = false;
+  setListButtons('Levels');
   // One medal icon; the card's bronze/silver/gold class colours it (css/teleop.css).
   document.getElementById('rc-medal').innerHTML = starCount && window.RT_ICONS ? window.RT_ICONS.medal : '';
   document.getElementById('rc-title').textContent = medalLabel[starCount];
@@ -484,6 +739,15 @@ function showResultCard(stars, acc, time, def, run) {
     statsHtml += `<br>Run score <b>${runScore}</b>`;
     if (run.collisions > 0) statsHtml += ` &nbsp;|&nbsp; Collisions <b>${run.collisions}</b>`;
     if (run.rated === false) statsHtml += `<br><span class="rc-unrated">Custom physics settings: stored, not rated</span>`;
+  }
+  if (pbInfo && pbInfo.rated) {
+    const ms = Math.round(time * 1000);
+    if (pbInfo.prevMs === null) statsHtml += `<br><span class="rc-pb">Personal best saved: its ghost races you next time</span>`;
+    else {
+      const sp = RTGhost.split(ms - pbInfo.prevMs);
+      statsHtml += `<br>vs best run <span class="rc-split split-${sp.cls}">${sp.text}</span>` +
+        (pbInfo.newBest ? ` &nbsp;<span class="rc-pb">New personal best</span>` : ` (best ${(pbInfo.prevMs / 1000).toFixed(2)}s)`);
+    }
   }
   document.getElementById('rc-stats').innerHTML = statsHtml;
 
@@ -514,6 +778,7 @@ function showResultCard(stars, acc, time, def, run) {
 }
 
 function showFailCard(def, avgAcc) {
+  setListButtons('Levels');
   const cpDone  = Math.max(0, lvl.nextCp - 1);
   const cpTotal = def.path.length - 1;
   document.getElementById('fail-level').textContent =
@@ -531,14 +796,23 @@ function hideCards() {
   });
 }
 
-function retryLevel()   { hideCards(); if (lvl.id) startCountdown(lvl.id); }
+function retryLevel() {
+  hideCards();
+  if (lvl.kind === 'drill') { retryDrill(); return; }
+  if (lvl.kind === 'daily') { prepareDaily(lvl.def.daily); runCountdown(); return; }   // the same day's variant
+  if (lvl.id) startCountdown(lvl.id);
+}
+// Back to the list: nothing on the field, nothing timed.
 function exitToSelect() {
   hideCards();
+  const wasDrill = lvl.kind === 'drill';
   lvl.phase = 'select'; lvl.id = null; lvl.style = null;
+  lvl.kind = 'level'; lvl.def = null; lvl.drill = null; lvl.pb = null;
   document.getElementById('level-hud').style.display = 'none';
   document.getElementById('countdown-overlay').classList.remove('visible');
   if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
   renderLevelsSidebar();
+  if ((wasDrill || appMode === 'drills') && typeof renderDrillsSidebar === 'function') renderDrillsSidebar();
 }
 function nextLevel() {
   const nextId = lvl.id + 1;
@@ -546,43 +820,22 @@ function nextLevel() {
   if (isLevelUnlocked(nextId)) startLevel(nextId); else exitToSelect();
 }
 
-function switchMode(mode) {
-  if (typeof togglePanel === 'function') togglePanel(true);   // picking a mode brings a folded panel back (ui.js)
-  if (appMode === mode) return;
-  appMode = mode;
-  document.getElementById('tab-freedrive').classList.toggle('active', mode === 'freedrive');
-  document.getElementById('tab-levels').classList.toggle('active', mode === 'levels');
-  document.getElementById('sidebar-teleop').style.display = mode === 'freedrive' ? 'flex' : 'none';
-  const ls = document.getElementById('levels-sidebar');
-  ls.style.display = mode === 'levels' ? 'flex' : 'none';
-
-  if (mode === 'levels') {
-    exitToSelect();
-    renderLevelsSidebar();
-  } else {
-    hideCards();
-    document.getElementById('level-hud').style.display = 'none';
-    document.getElementById('countdown-overlay').classList.remove('visible');
-    if (_cdTimeout) { clearTimeout(_cdTimeout); _cdTimeout = null; }
-    lvl.phase = 'select'; lvl.id = null; lvl.style = null;
-  }
-  if (typeof relayout === 'function') relayout(); else resize();   // the 2D field and the 3D view (ui.js)
-}
-
 function renderLevelsSidebar() {
   const ap  = document.getElementById('attempt-panel');
   const def = getLevelDef();
   if (lvl.phase !== 'select' && def) {
     ap.style.display = 'flex';
-    document.getElementById('ap-name').textContent  = `Level ${def.id} — ${def.name}`;
+    document.getElementById('ap-name').textContent  = (def.daily ? 'Today · ' : '') + `Level ${def.id} — ${def.name}`;
     document.getElementById('ap-limit').textContent = def.timeLimit + 's';
     document.getElementById('ap-cp').textContent    = `${Math.max(0,lvl.nextCp-1)}/${def.path.length-1}`;
     const acc = lvl.accFrames > 0 ? Math.round(lvl.accInside / lvl.accFrames * 100) : 100;
     document.getElementById('ap-acc').textContent  = acc + '%';
     document.getElementById('ap-time').textContent = lvl.elapsed.toFixed(1) + 's';
+    renderPbRows();
   } else {
     ap.style.display = 'none';
   }
+  renderDailyCard();
 
   const container = document.getElementById('lvl-list');
   const tiers = [...new Set(LEVELS.map(l => l.tier))];
@@ -592,7 +845,7 @@ function renderLevelsSidebar() {
     for (const ld of LEVELS.filter(l => l.tier === tier)) {
       const unlocked = isLevelUnlocked(ld.id);
       const comp = completedLevels[ld.id];
-      const isActive = lvl.id === ld.id;
+      const isActive = lvl.kind === 'level' && lvl.id === ld.id;
       const cls = ['lvl-card', !unlocked ? 'locked' : '', isActive ? 'active-lvl' : ''].filter(Boolean).join(' ');
       const stars = comp ? comp.stars : [false, false, false];
       const starsHtml = stars.map(s => `<span class="lvl-star${s?' lit':''}">&#9733;</span>`).join('');
@@ -610,8 +863,104 @@ function renderLevelsSidebar() {
   container.innerHTML = html;
 }
 
+// ── The daily challenge (js/teleop/daily.js) ──────────────────────────────
+// Today's level, transform and start heading, drawn from the local date. A daily run is
+// a level run with lvl.kind === 'daily' and lvl.def the variant; its result goes to
+// driver.daily only (persist.js recordDailyResult).
+function todaysChallenge() {
+  return RTDaily.challenge(RTDaily.todayKey(), LEVELS, COLLISION_ZONES, { tol: LVL_ACC_TOL, reach: LVL_CP_RADIUS + 0.5 });
+}
+function dailyDef(ch) {
+  return { id: ch.levelId, tier: ch.tier, name: ch.name, timeLimit: ch.timeLimit, path: ch.path, overlayKey: 'daily:' + ch.date + ':' + ch.xf, daily: ch };
+}
+function dailyDateLabel(key) {
+  return RTDaily.keyDate(key).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function prepareDaily(ch) {
+  const def = dailyDef(ch);
+  resetRun('daily', ch.levelId, def.path[0], ch.startHdg);
+  lvl.def = def;
+}
+function startDaily() {
+  if (typeof RTDaily === 'undefined') return;
+  prepareDaily(todaysChallenge());
+  lvl.phase = 'ready';
+  document.getElementById('level-hud').style.display = 'none';
+  showReadyCard(lvl.def);
+  renderLevelsSidebar();
+}
+
+function finishDaily(success, avgAcc, run, def) {
+  const ch = def.daily;
+  const before = getDaily(ch.date);
+  const prevBest = before && before.best ? before.best : null;
+  const day = recordDailyResult(ch, { completed: success, timeMs: run.timeMs, pathAccuracy: run.pathAccuracy, collisions: run.collisions });
+  lvl.style = null;
+  document.getElementById('level-hud').style.display = 'none';
+  if (!success) { lvl.phase = 'fail'; showFailCard(def, avgAcc); }
+  else { lvl.phase = 'result'; showDailyResult(def, run, avgAcc, prevBest, day); }
+  renderLevelsSidebar();
+}
+
+function showDailyResult(def, run, acc, prevBest, day) {
+  const starCount = starsFor(acc, lvl.elapsed / def.timeLimit);
+  const medals = ['', 'bronze', 'silver', 'gold'], label = ['', 'Bronze!', 'Silver!', 'Gold!'];
+  const card = document.getElementById('result-card');
+  card.className = medals[starCount];
+  document.getElementById('rc-medal').innerHTML = window.RT_ICONS ? window.RT_ICONS.medal : '';
+  document.getElementById('rc-title').textContent = label[starCount];
+  document.getElementById('rc-level').textContent = `Today's challenge — Level ${def.id} ${def.name}, ${RTDaily.XF_WORDS[def.daily.xf]}`;
+  document.getElementById('rc-stars').hidden = true;
+  let html = `<b>${lvl.elapsed.toFixed(1)}s</b> of ${def.timeLimit}s &nbsp;|&nbsp; Accuracy <b>${Math.round(acc * 100)}%</b>`;
+  if (run.collisions > 0) html += ` &nbsp;|&nbsp; Collisions <b>${run.collisions}</b>`;
+  if (day && day.best) {
+    const improved = !prevBest || day.best.timeMs !== prevBest.timeMs || day.best.pathAccuracy !== prevBest.pathAccuracy;
+    html += `<br>Today's best <b>${(day.best.timeMs / 1000).toFixed(2)}s</b> · ${day.attempts} attempt${day.attempts === 1 ? '' : 's'}` +
+      (improved && prevBest ? ` &nbsp;<span class="rc-pb">New best today</span>` : '');
+  }
+  document.getElementById('rc-stats').innerHTML = html;
+  document.getElementById('rc-delta').textContent = 'Daily challenge: practice only, never rated. A new one tomorrow.';
+  setListButtons('Levels');
+  document.getElementById('rc-next-btn').style.display = 'none';
+  card.style.display = 'block';
+  requestAnimationFrame(() => card.classList.add('show'));
+}
+
+// The "Today's challenge" card at the top of the Levels panel.
+function renderDailyCard() {
+  const el = document.getElementById('daily-card');
+  if (!el || typeof RTDaily === 'undefined') return;
+  const ch = todaysChallenge();
+  el.setAttribute('data-date', ch.date);
+  document.getElementById('daily-date').textContent = dailyDateLabel(ch.date);
+  document.getElementById('daily-what').textContent = RTDaily.describe(ch);
+  const day = getDaily(ch.date);
+  document.getElementById('daily-best').textContent = !day ? 'Not played yet today.'
+    : day.best ? `Today's best ${(day.best.timeMs / 1000).toFixed(2)}s · ${day.best.pathAccuracy}% on the line · ${day.attempts} attempt${day.attempts === 1 ? '' : 's'}`
+      : `${day.attempts} attempt${day.attempts === 1 ? '' : 's'}, not finished yet.`;
+  el.classList.toggle('active-daily', lvl.kind === 'daily' && lvl.phase !== 'select');
+}
+
+// The attempt panel's best-run row, latest split and ghost toggle (only with a best run).
+function renderPbRows() {
+  const has = !!lvl.pb;
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+  show('ap-best-row', has);
+  show('ap-split-row', has);
+  show('ghost-toggle', has);
+  if (!has) return;
+  document.getElementById('ap-best').textContent = (lvl.pb.ms / 1000).toFixed(2) + 's';
+  const sv = document.getElementById('ap-split');
+  sv.textContent = lvl.split ? 'CP ' + lvl.split.cp + ' ' + lvl.split.text : '—';
+  sv.className = 'ap-val' + (lvl.split ? ' ap-split-' + lvl.split.cls : '');
+  const btn = document.getElementById('ghost-toggle');
+  btn.setAttribute('aria-pressed', String(pbGhostOn));
+  btn.querySelector('.gt-state').textContent = pbGhostOn ? 'On' : 'Off';
+}
+
 function renderLevelsHud() {
-  if (appMode !== 'levels' || lvl.phase !== 'attempt') return;
+  if (!isRunMode() || lvl.phase !== 'attempt') return;
+  if (lvl.kind === 'drill') { renderDrillHud(); return; }
   const def = getLevelDef();
   const timeLeft = def ? def.timeLimit - lvl.elapsed : 0;
   document.getElementById('hud-timer').textContent =
@@ -620,6 +969,7 @@ function renderLevelsHud() {
     `${Math.max(0, lvl.nextCp - 1)}/${def ? def.path.length - 1 : 0}`;
   const acc = lvl.accFrames > 0 ? Math.round(lvl.accInside / lvl.accFrames * 100) : 100;
   document.getElementById('hud-acc').textContent = acc + '%';
+  if (def) renderMedalHud(def);
   if (def) {
     document.getElementById('ap-time').textContent = lvl.elapsed.toFixed(1) + 's';
     document.getElementById('ap-cp').textContent   = `${Math.max(0, lvl.nextCp - 1)}/${def.path.length - 1}`;

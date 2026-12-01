@@ -143,8 +143,9 @@
   --sim-checkpoint-done: rgba(63, 191, 106, 0.85);
   --sim-ghost: rgba(74, 158, 255, 0.34);
   --sim-ghost-pb: rgba(232, 176, 75, 0.38);
-  --sim-split-ahead: #1f8a4c;
-  --sim-split-behind: #b8323c;
+  /* the split chip sits on the level HUD's dark chip in both themes: the same light values */
+  --sim-split-ahead: #5ad07f;
+  --sim-split-behind: #ff9a9a;
 
   /* aliases kept from v1 names (a few page rules and scripts still read them) */
   --burgundy-accent: var(--gold);
@@ -259,7 +260,7 @@ html:not(.light) {
   --sim-ghost: rgba(124, 180, 245, 0.34);
   --sim-ghost-pb: rgba(243, 196, 92, 0.38);
   --sim-split-ahead: #5ad07f;
-  --sim-split-behind: #f87171;
+  --sim-split-behind: #ff9a9a;
 }
 
 /* ── Body ────────────────────────────────────────────────────────────────── */

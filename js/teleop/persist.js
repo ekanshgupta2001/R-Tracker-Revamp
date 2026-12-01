@@ -69,6 +69,97 @@ function recordLevelAttempt(levelId, r) {
   });
 }
 
+// ── Personal-best traces (driver.traces, schema 7) ─────────────────────────
+// The stored best run of a level (js/teleop/ghost.js shape), or null.
+function getTrace(levelId) {
+  var t = (RTStore.get().driver.traces || {})[String(levelId)];
+  return RTSchema.isTrace(t) ? t : null;
+}
+
+// Keep `trace` as the level's best when there is none yet or it is faster. levels.js
+// only offers completed, rated runs. All traces together stay under LIMITS.traceBytes
+// (the oldest `at` goes first, never this one). Returns true when it was kept.
+function recordTrace(levelId, trace) {
+  var key = String(levelId);
+  var prev = getTrace(levelId);
+  if (!RTSchema.isTrace(trace) || (prev && trace.ms >= prev.ms)) return false;
+  RTStore.update(function (s) {
+    if (!s.driver.traces || typeof s.driver.traces !== 'object') s.driver.traces = {};
+    s.driver.traces[key] = trace;
+    RTSchema.fitTraces(s.driver.traces, key);
+  });
+  return true;
+}
+
+// ── Drills (driver.drills, schema 7) ───────────────────────────────────────
+// Practice only: a drill result is appended here and nowhere else — never to
+// driver.runs, driver.levels, the stars, the unlocks or the rating.
+function recordDrillResult(drillId, score, metrics) {
+  var entry = { drillId: drillId, score: score, metrics: metrics, sessionId: _rtSessionId, timestamp: Date.now() };
+  RTStore.update(function (s) {
+    if (!Array.isArray(s.driver.drills)) s.driver.drills = [];
+    s.driver.drills.push(entry);
+    var cap = RTSchema.LIMITS.drills;
+    if (s.driver.drills.length > cap) s.driver.drills.splice(0, s.driver.drills.length - cap);
+  });
+  return entry;
+}
+
+// { best, runs } for one drill: best over the results driven at the default physics
+// (null before there is one), runs over all of them.
+function drillStats(drillId) {
+  var best = null, runs = 0;
+  (RTStore.get().driver.drills || []).forEach(function (d) {
+    if (!d || d.drillId !== drillId) return;
+    runs++;
+    if (d.metrics && d.metrics.defaultPhysics === false) return;
+    if (best === null || d.score > best) best = d.score;
+  });
+  return { best: best, runs: runs };
+}
+function drillBest(drillId) { return drillStats(drillId).best; }
+
+// ── The daily challenge (driver.daily, schema 7) ───────────────────────────
+// One entry per local date. Practice only, like the drills: never runs, levels, stars,
+// unlocks or the rating.
+function getDaily(date) {
+  var list = RTStore.get().driver.daily || [];
+  for (var i = list.length - 1; i >= 0; i--) if (list[i] && list[i].date === date) return list[i];
+  return null;
+}
+
+// Count an attempt at challenge `ch` (js/teleop/daily.js) and keep the day's best: the
+// higher medal, then the faster time. r = { completed, timeMs, pathAccuracy, collisions }.
+// Returns a copy of the day's entry.
+function recordDailyResult(ch, r) {
+  var out = null;
+  var rank = function (b) { return starsFor(b.pathAccuracy / 100, b.timeMs / 1000 / ch.timeLimit); };
+  RTStore.update(function (s) {
+    if (!Array.isArray(s.driver.daily)) s.driver.daily = [];
+    var list = s.driver.daily, e = null;
+    for (var i = list.length - 1; i >= 0; i--) if (list[i] && list[i].date === ch.date) { e = list[i]; break; }
+    // a different draw for the same date (an older version of the app): start the day again
+    if (e && (e.levelId !== ch.levelId || !e.variant || e.variant.xf !== ch.xf || e.variant.startHdg !== ch.startHdg)) {
+      list.splice(list.indexOf(e), 1);
+      e = null;
+    }
+    if (!e) {
+      e = { date: ch.date, levelId: ch.levelId, variant: { xf: ch.xf, startHdg: ch.startHdg }, attempts: 0, best: null, lastPlayed: null };
+      list.push(e);
+    }
+    e.attempts += 1;
+    e.lastPlayed = Date.now();
+    if (r.completed) {
+      var b = { timeMs: Math.max(1, Math.round(r.timeMs)), pathAccuracy: Math.round(r.pathAccuracy), collisions: r.collisions || 0 };
+      if (!e.best || rank(b) > rank(e.best) || (rank(b) === rank(e.best) && b.timeMs < e.best.timeMs)) e.best = b;
+    }
+    var cap = RTSchema.LIMITS.daily;
+    if (list.length > cap) list.splice(0, list.length - cap);
+    out = JSON.parse(JSON.stringify(e));
+  });
+  return out;
+}
+
 // Write the current rating + style diagnostics + cumulative practice time + this
 // session's summary. The rating comes from the stored runs (js/driver-rating.js);
 // the style numbers are only written when this session had enough time at speed,
@@ -145,6 +236,7 @@ function saveCoachReport(report) {
         sessionMs: Math.round(performance.now() - driverMetrics.sessionStart)
       }
     });
+    delete entry.nextStep;              // the linked next step is shown on the page, not kept
     s.driver.coachReports.push(entry);
     var cap = RTSchema.LIMITS.coachReports;
     if (s.driver.coachReports.length > cap) s.driver.coachReports.splice(0, s.driver.coachReports.length - cap);

@@ -165,6 +165,23 @@ for (const size of SIZES) {
         await page.click('#tab-levels');
         await expect(page.locator('#levels-sidebar')).toBeVisible();
         expect(await page.evaluate(() => cvsSize)).toBeLessThanOrEqual(folded);
+        // the third tab: Drills, with its own panel, on screen and named like the rest
+        await page.click('#tab-drills');
+        await expect(page.locator('#drills-sidebar')).toBeVisible();
+        await expect(page.locator('#levels-sidebar')).toBeHidden();
+        await page.waitForTimeout(250);                              // the sheet's slide-in (panelIn) settles
+        const tabs = await page.locator('#mode-tabs').boundingBox();
+        expect(tabs.x, 'TeleOp: mode tabs left edge').toBeGreaterThanOrEqual(-1);
+        expect(tabs.x + tabs.width, 'TeleOp: mode tabs right edge').toBeLessThanOrEqual(size.w + 1);
+        const burger = await page.locator('.hamburger').boundingBox();
+        const tabsClear = burger.x + burger.width <= tabs.x || burger.y + burger.height <= tabs.y || tabs.y + tabs.height <= burger.y;
+        expect(tabsClear, 'TeleOp: the three mode tabs clear the hamburger').toBe(true);
+        const dOff = await page.evaluate(offscreen);
+        expect(dOff.doc, 'TeleOp drills: page scrolls sideways').toBeLessThanOrEqual(0);
+        expect(dOff.out, 'TeleOp drills: runs off the right edge').toEqual([]);
+        expect(await page.evaluate(a11yIssues), 'TeleOp drills: accessibility').toEqual([]);
+        const dField = await page.locator('#c').boundingBox();
+        expect(dField.y + dField.height, 'TeleOp drills: field bottom').toBeLessThanOrEqual(size.h + 1);
       }
     }
     expect(errors).toEqual([]);
@@ -243,7 +260,16 @@ test('Path Planner: a pointer drag moves a waypoint', async ({ page }) => {
   await page.goto('/pages/pathplanner.html', { waitUntil: 'load' });
   await page.waitForFunction(() => typeof addWaypoint === 'function' && typeof cvsSz === 'number');
   await page.evaluate(() => { addWaypoint(72, 72); });
-  const box = await page.locator('#fieldCanvas').boundingBox();
+  // The page's entry motion and first layout can still be moving the canvas right after load;
+  // a box read then puts the press beside the waypoint. Wait until it holds still.
+  let box = await page.locator('#fieldCanvas').boundingBox();
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(50);
+    const next = await page.locator('#fieldCanvas').boundingBox();
+    const still = ['x', 'y', 'width', 'height'].every(k => Math.abs(next[k] - box[k]) < 0.5);
+    box = next;
+    if (still) break;
+  }
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.down();

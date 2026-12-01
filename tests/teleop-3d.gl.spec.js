@@ -139,6 +139,68 @@ test.describe('3D view (WebGL)', () => {
     await page.waitForFunction(() => RT3D.stats().overlay === null);
   });
 
+  test('the personal-best ghost runs in 3D beside the pace ghost and the toggle hides it', async ({ page }) => {
+    await open3D(page);
+    // a stored best for level 4 that drives north from the start, (-4,-4) → (-4,1) over 2 s
+    await page.evaluate(() => {
+      const q = [-80, -80, 0];
+      for (let i = 1; i <= 20; i++) q.push(0, 5, 0);
+      RTStore.update(s => { s.driver.traces['4'] = { v: 1, ms: 9000, rs: 18, q, cp: [3000, 5000, 7000, 9000], at: Date.now() }; });
+      switchMode('levels'); completedLevels[3] = { stars: [true, false, false], time: 1, accuracy: 1 }; startLevel(4);
+    });
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().overlay.level === 4);
+    expect((await stats(page)).overlay.pbGhost).toBe(false);
+    await page.evaluate(() => beginAttempt());
+    await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.elapsed > 1, null, { timeout: 10000 });
+    await page.waitForFunction(() => RT3D.stats().overlay.pbGhost === true);
+    const s = await stats(page);
+    expect(s.overlay.pbGhostOpacity).toBeGreaterThan(0);
+    expect(s.overlay.ghost, 'the pace ghost still runs').toBe(true);
+    await page.click('#ghost-toggle');
+    await page.waitForFunction(() => RT3D.stats().overlay.pbGhost === false);
+    await page.evaluate(() => exitToSelect());
+    await page.waitForFunction(() => RT3D.stats().overlay === null);
+  });
+
+  test('the daily challenge draws its own variant in 3D, not the plain level', async ({ page }) => {
+    await open3D(page);
+    const v = await page.evaluate(() => { window.RT_DAILY_DATE = '2026-12-01'; switchMode('levels'); startDaily(); return { id: lvl.def.id, xf: lvl.def.daily.xf, path: lvl.def.path }; });
+    await page.waitForFunction(() => RT3D.stats().overlay && /^daily:/.test(RT3D.stats().overlay.key));
+    const s = await stats(page);
+    expect(s.overlay.key).toBe('daily:2026-12-01:' + v.xf);
+    expect(s.overlay.level).toBe(v.id);
+    expect(s.overlay.checkpoints).toBe(v.path.length);
+    // the next checkpoint projects where the variant puts it, not where the level does
+    await page.evaluate(() => beginAttempt());
+    await page.waitForFunction(() => lvl.phase === 'attempt', null, { timeout: 10000 });
+    const cp = await page.evaluate(() => { const o = RT3D.stats(); return o.projected.nextCheckpoint; });
+    expect(cp).toBeTruthy();
+    await page.evaluate(() => exitToSelect());
+    await page.waitForFunction(() => RT3D.stats().overlay === null);
+  });
+
+  test('a drill draws its lanes or its target in 3D, with no pace ghost', async ({ page }) => {
+    await open3D(page);
+    await page.evaluate(() => { switchMode('drills'); startDrill('heading-hold'); });
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().overlay.level === 'heading-hold');
+    let s = await stats(page);
+    expect(s.overlay.checkpoints).toBe(3);
+    expect(s.overlay.states).toEqual(['done', 'target', 'pending']);
+    await page.evaluate(() => { exitToSelect(); startDrill('reaction'); beginAttempt(); });
+    await page.waitForFunction(() => lvl.phase === 'attempt' && RT3D.stats().overlay && RT3D.stats().overlay.level === 'reaction', null, { timeout: 10000 });
+    s = await stats(page);
+    expect(s.overlay.checkpoints).toBe(1);
+    expect(s.overlay.states).toEqual(['target']);
+    expect(s.overlay.ghost).toBe(false);
+    expect(s.overlay.pbGhost).toBe(false);
+    // the next target rebuilds it
+    await page.evaluate(() => { const d = lvl.drill, sp = DRILLS.reaction.spots[d.order[0]]; bot.x = sp.x; bot.y = sp.y; });
+    await page.waitForFunction(() => lvl.drill.i === 1);
+    await page.waitForFunction(() => RT3D.stats().overlay && RT3D.stats().overlay.states.join() === 'target');
+    await page.evaluate(() => exitToSelect());
+    await page.waitForFunction(() => RT3D.stats().overlay === null);
+  });
+
   test('a theme change re-colours materials, lights, fog and background', async ({ page }) => {
     await open3D(page);
     const before = (await stats(page)).colours;

@@ -68,11 +68,30 @@ test('full student session makes only same-origin static GETs', async ({ page, c
   await page.keyboard.down('KeyD'); await page.waitForTimeout(300); await page.keyboard.up('KeyD');
   await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(300); await page.keyboard.up('ArrowLeft');
   await page.evaluate(() => { if (lvl.phase === 'attempt') finishLevel(false); });
+  // a drill: precision park, three boxes (the robot is placed in each, stopped)
+  await page.click('#tab-drills');
+  await page.locator('#drill-list .drill-card').first().click();
+  await page.click('#ready-begin');
+  await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.kind === 'drill', null, { timeout: 10000 });
+  for (let r = 0; r < 3; r++) {
+    await page.evaluate(() => { const b = parkBox(DRILLS['precision-park'], lvl.drill); bot.x = b.x; bot.y = b.y; bot.hdg = b.h; bot.actualVx = bot.actualVy = bot.actualOmega = bot.vFwd = bot.vStr = 0; });
+    await page.waitForFunction(n => lvl.phase === 'result' || lvl.drill.round > n, r, { timeout: 5000 });
+  }
+  await page.waitForFunction(() => lvl.phase === 'result');
+  // today's challenge: start it and let it end
+  await page.click('#tab-levels');
+  await page.click('#daily-play');
+  await page.click('#ready-begin');
+  await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.kind === 'daily', null, { timeout: 10000 });
+  await page.keyboard.down('KeyW'); await page.waitForTimeout(300); await page.keyboard.up('KeyW');
+  await page.evaluate(() => { if (lvl.phase === 'attempt') finishLevel(false); });
   await page.evaluate(() => openDriverReport());
   await expect(page.locator('#an-grade')).not.toHaveText('');
   await page.waitForFunction(() => window.RTStore.get().driver.stats.lastUpdated !== null);
   let s = await readState(page);
   expect(Object.keys(s.driver.levels).length).toBeGreaterThan(0);
+  expect(s.driver.drills.length).toBe(1);
+  expect(s.driver.daily.length).toBe(1);
 
   // Path planner: add waypoints and save a path
   await visit('/pages/pathplanner.html');

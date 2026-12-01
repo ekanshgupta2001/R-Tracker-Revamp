@@ -456,6 +456,32 @@ test('the pace ghost fades near the camera and, in the chase view, unless clearl
   near(o.ghostOpacity(), 0.5 * o.ghost.material.userData.baseOpacity, 1e-9, 'half its token alpha');
 });
 
+test('the personal-best ghost is its own colour (--sim-ghost-pb), shows its heading and fades like the pace ghost', () => {
+  assert.equal(FM.ROLES.ghostPb, '--sim-ghost-pb');
+  const o = FM.buildLevelOverlay(THREE, palette(), FM.levelOverlaySpec(LEVELS[3], TOL, CP_R));
+  assert.equal(o.pbGhost.visible, false);
+  const [body, nose] = o.pbGhost.children;
+  assert.notEqual(body.material, o.ghost.material, 'not the pace ghost\'s material');
+  assert.equal(body.material.userData.role, 'ghostPb');
+  o.setPbGhost({ x: 24, z: -36, hdg: 90 }, 18, 1);
+  assert.equal(o.pbGhost.visible, true);
+  o.pbGhost.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(body), n = new THREE.Box3().setFromObject(nose);
+  near(b.max.x - b.min.x, 18, 1e-6, 'robot-sized body');
+  near((b.min.x + b.max.x) / 2, 24, 1e-6, 'centred on the pose');
+  // heading 90 (east): the nose band sits on the +x edge and stands above the body
+  assert.ok(n.min.x > 24, 'the nose is on the east half');
+  near(n.max.x, b.max.x, 1e-6, 'on the front edge');
+  assert.ok(n.max.y > b.max.y, 'the nose is taller');
+  o.setPbGhost({ x: 0, z: 0, hdg: 0 }, 18, 0.02);
+  assert.equal(o.pbGhost.visible, false, 'faded out');
+  o.setPbGhost({ x: 0, z: 0, hdg: 0 }, 18, 0.5);
+  near(o.pbGhostOpacity(), 0.5 * body.material.userData.baseOpacity, 1e-9, 'half its token alpha');
+  o.setPbGhost(null);
+  assert.equal(o.pbGhost.visible, false);
+  assert.equal(o.group.children.indexOf(o.pbGhost), o.group.children.length - 1, 'added last: corridor and path stay first');
+});
+
 // ── STL ─────────────────────────────────────────────────────────────────────
 function binarySTL(faces, fill) {
   const buf = new ArrayBuffer(84 + faces * 50);

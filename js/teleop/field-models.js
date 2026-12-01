@@ -50,11 +50,12 @@
     cpPending: '--sim-checkpoint',
     cpTarget: '--sim-checkpoint-target',
     cpDone: '--sim-checkpoint-done',
-    ghost: '--sim-ghost'
+    ghost: '--sim-ghost',                 // the pace ghost (par pace along the path)
+    ghostPb: '--sim-ghost-pb'             // the personal-best ghost (js/teleop/ghost.js)
   };
   var LIGHT_TOKENS = { key: '--sim-light-key', sky: '--sim-light-sky', ground: '--sim-light-ground', ambient: '--sim-light-ambient' };
-  // Declared now for the driver-practice workstream (personal-best ghost, checkpoint splits).
-  var RESERVED_TOKENS = ['--sim-ghost-pb', '--sim-split-ahead', '--sim-split-behind'];
+  // Sim tokens used outside the 3D scene: the checkpoint split chip on the level HUD (css/teleop.css).
+  var RESERVED_TOKENS = ['--sim-split-ahead', '--sim-split-behind'];
 
   // Surface per role. No environment map, so metalness stays low (it would only darken).
   var SURFACES = {
@@ -85,7 +86,8 @@
     cpPending: { basic: true, offset: 3, side: 'double' },
     cpTarget: { basic: true, offset: 3, side: 'double' },
     cpDone: { basic: true, offset: 3, side: 'double' },
-    ghost: { basic: true }
+    ghost: { basic: true },
+    ghostPb: { basic: true }
   };
 
   // ── Colours ───────────────────────────────────────────────────────────────
@@ -761,7 +763,7 @@
   var OVERLAY_Y = { corridor: 0.08, path: 0.16, cp: 0.24 };
   var PATH_HALF = 0.4;
   var TARGET = { pillarR: 0.35, height: 16, halo: [0.45, 0.62] };
-  var GHOST = { height: 6, near: 36, far: 60, ahead: [9, 27] };
+  var GHOST = { height: 6, near: 36, far: 60, ahead: [9, 27], nose: 0.2 };
 
   // How visible the pace ghost should be (0..1). It fades out as the camera gets close
   // (near → far inches), and in the chase view it shows only once it is clearly ahead
@@ -802,9 +804,11 @@
     return g;
   }
 
-  // The level's path, corridor, checkpoints and pace ghost. Returns:
+  // The level's path, corridor, checkpoints, pace ghost and personal-best ghost. Returns:
   //   group; setProgress(nextCp) — done < nextCp, target = nextCp, pending after;
-  //   pulse(seconds) — the target breathes; setGhost({x, z, hdg} | null, sizeIn, fade)
+  //   pulse(seconds) — the target breathes; setGhost({x, z, hdg} | null, sizeIn, fade);
+  //   setPbGhost(same) — the best run's ghost: --sim-ghost-pb, a taller band on its front
+  //   edge so its heading reads (the pace ghost has no heading of its own to show)
   function buildLevelOverlay(THREE, palette, spec, robotSizeIn) {
     var group = new THREE.Group();
     group.name = 'level-overlay';
@@ -844,7 +848,32 @@
     ghost.visible = false;
     ghost.renderOrder = 6;
     group.add(ghost);
+    var pbGhost = new THREE.Group();
+    pbGhost.name = 'ghost-pb';
+    var pbBody = new THREE.Mesh(ghostGeo, palette.material('ghostPb'));
+    var noseGeo = new THREE.BoxGeometry(1, 1, 1);
+    noseGeo.translate(0, 0.5, 0);
+    var pbNose = new THREE.Mesh(noseGeo, palette.material('ghostPb'));
+    pbNose.name = 'ghost-pb-nose';
+    pbGhost.add(pbBody);
+    pbGhost.add(pbNose);
+    pbGhost.visible = false;
+    pbGhost.renderOrder = 6;
+    group.add(pbGhost);
     group.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+
+    // fade (0..1, ghostFade()): opacity is the role's token alpha × fade; hidden near 0
+    function placeGhost(obj, role, pose, sizeIn, fade) {
+      var f = fade === undefined ? 1 : fade;
+      var m = palette.material(role);
+      var base = m.userData.baseOpacity === undefined ? 1 : m.userData.baseOpacity;
+      if (!pose || f < 0.03) { obj.visible = false; m.opacity = base; return null; }
+      obj.visible = true;
+      m.opacity = base * f;
+      obj.position.set(pose.x, 0.3, pose.z);
+      obj.rotation.y = -(pose.hdg || 0) * Math.PI / 180;
+      return sizeIn || ROBOT.baseSize;
+    }
 
     function setProgress(nextCp) {
       cps.forEach(function (c, i) {
@@ -872,18 +901,19 @@
       },
       // fade (0..1, ghostFade()): the ghost's opacity is its token alpha × fade; hidden near 0
       setGhost: function (pose, sizeIn, fade) {
-        var f = fade === undefined ? 1 : fade;
-        var m = palette.material('ghost');
-        var base = m.userData.baseOpacity === undefined ? 1 : m.userData.baseOpacity;
-        if (!pose || f < 0.03) { ghost.visible = false; m.opacity = base; return; }
-        var s = sizeIn || ROBOT.baseSize;
-        ghost.visible = true;
-        m.opacity = base * f;
-        ghost.scale.set(s, GHOST.height, s);
-        ghost.position.set(pose.x, 0.3, pose.z);
-        ghost.rotation.y = -(pose.hdg || 0) * Math.PI / 180;
+        var s = placeGhost(ghost, 'ghost', pose, sizeIn, fade);
+        if (s) ghost.scale.set(s, GHOST.height, s);
       },
       ghostOpacity: function () { return ghost.visible ? palette.material('ghost').opacity : 0; },
+      pbGhost: pbGhost,
+      setPbGhost: function (pose, sizeIn, fade) {
+        var s = placeGhost(pbGhost, 'ghostPb', pose, sizeIn, fade);
+        if (!s) return;
+        pbBody.scale.set(s, GHOST.height, s);
+        pbNose.scale.set(s, GHOST.height + 1.5, s * GHOST.nose);    // robot frame: −z is forward
+        pbNose.position.set(0, 0, -s / 2 + s * GHOST.nose / 2);
+      },
+      pbGhostOpacity: function () { return pbGhost.visible ? palette.material('ghostPb').opacity : 0; },
       meshCount: function () { var n = 0; group.traverse(function (o) { if (o.isMesh) n++; }); return n; },
       dispose: function () {
         var seen = [];
