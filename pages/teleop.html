@@ -267,6 +267,13 @@
           <button class="btn" onclick="exitToSelect()"><span class="rt-icon" data-rt-icon="menu"></span>List</button>
         </div>
       </div>
+      <!-- Today's challenge (js/teleop/daily.js): drawn from the local date, never rated -->
+      <div id="daily-card" class="daily-card">
+        <div class="daily-head"><span class="rt-icon" data-rt-icon="flag"></span><span class="daily-title">Today's challenge</span><span class="daily-date" id="daily-date"></span></div>
+        <div class="daily-what" id="daily-what"></div>
+        <div class="daily-best" id="daily-best"></div>
+        <button class="btn active" id="daily-play" onclick="startDaily()"><span class="rt-icon" data-rt-icon="play"></span>Play today's challenge</button>
+      </div>
       <div id="lvl-list"></div>
     </div>
     <!-- Drills (js/teleop/drills.js): practice that is never rated -->
@@ -384,6 +391,7 @@
   <script defer src="../js/teleop/metrics.js"></script>
   <script defer src="../js/teleop/ghost.js"></script>
   <script defer src="../js/teleop/levels.js"></script>
+  <script defer src="../js/teleop/daily.js"></script>
   <script defer src="../js/teleop/drills.js"></script>
   <script defer src="../js/teleop/modes.js"></script>
   <script defer src="../js/teleop/persist.js"></script>

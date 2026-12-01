@@ -3,8 +3,12 @@
 // never touches driver.runs, driver.levels, stars, unlocks or the rating.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 import { loadSchema, readState, openSidebar } from './helpers/state.js';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const S = loadSchema();
 
 async function openTeleop(page, errors, hash = '') {
@@ -241,4 +245,96 @@ test('drills: each one starts, completes with scripted input and stores a result
   await page.keyboard.press('KeyL');
   expect(await page.evaluate(() => appMode)).toBe('freedrive');
   expect(errors).toEqual([]);
+});
+
+// The daily challenge for a date, computed here in Node from the same files the page loads.
+function challengeFor(date) {
+  const sb = { window: {}, console };
+  sb.window.window = sb.window;
+  vm.createContext(sb);
+  vm.runInContext('const FIELD_FT = 12;', sb);
+  for (const f of ['js/teleop/robot.js', 'js/teleop/levels.js', 'js/teleop/daily.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb);
+  const { LEVELS, COLLISION_ZONES, LVL_ACC_TOL, LVL_CP_RADIUS } = vm.runInContext('({ LEVELS, COLLISION_ZONES, LVL_ACC_TOL, LVL_CP_RADIUS })', sb);
+  const D = sb.window.RTDaily;
+  const ch = D.challenge(date, LEVELS, COLLISION_ZONES, { tol: LVL_ACC_TOL, reach: LVL_CP_RADIUS + 0.5 });
+  return JSON.parse(JSON.stringify({ ...ch, text: D.describe(ch) }));
+}
+async function openOn(browser, date) {
+  const context = await browser.newContext();
+  await context.addInitScript(d => { window.RT_DAILY_DATE = d; }, date);
+  const page = await context.newPage();
+  const errors = [];
+  await openTeleop(page, errors);
+  return { context, page, errors };
+}
+
+test('daily challenge: the same on every reload for a fixed date, different on another, and its best is stored without a rating', async ({ browser }) => {
+  test.setTimeout(60000);
+  const a = challengeFor('2026-12-01'), b = challengeFor('2026-12-02');
+  expect(a.text).not.toBe(b.text);
+  const { context, page, errors } = await openOn(browser, '2026-12-01');
+  await page.click('#tab-levels');
+  await expect(page.locator('#daily-card')).toHaveAttribute('data-date', '2026-12-01');
+  await expect(page.locator('#daily-what')).toHaveText(a.text);
+  await expect(page.locator('#daily-best')).toHaveText('Not played yet today.');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => typeof startDaily === 'function' && window.RTDaily);
+  await page.click('#tab-levels');
+  await expect(page.locator('#daily-what')).toHaveText(a.text);
+
+  // play it: the robot starts on the variant's first point, at the drawn heading
+  const before = await readState(page);
+  await page.click('#daily-play');
+  await expect(page.locator('#ready-level')).toContainText("Today's challenge");
+  await expect(page.locator('#ready-medals .rm')).toHaveCount(3);
+  const start = await page.evaluate(() => ({ x: bot.x, y: bot.y, hdg: bot.hdg, kind: lvl.kind, path: lvl.def.path }));
+  expect(start.kind).toBe('daily');
+  expect(start.path).toEqual(a.path);
+  expect([start.x, start.y]).toEqual([a.path[0].x, a.path[0].y]);
+  expect(((start.hdg - a.startHdg) % 360 + 360) % 360).toBe(0);
+  await page.click('#ready-begin');
+  await page.waitForFunction(() => lvl.phase === 'attempt', null, { timeout: 10000 });
+  await expect(page.locator('#hud-medals')).toBeVisible();
+  for (let i = 1; i < a.path.length; i++) {           // a perfect driver: checkpoint to checkpoint
+    await page.waitForTimeout(450);
+    await page.evaluate(([x, y]) => { bot.x = x; bot.y = y; }, [a.path[i].x, a.path[i].y]);
+    await page.waitForFunction(n => lvl.nextCp > n || lvl.phase !== 'attempt', i, { timeout: 4000 });
+  }
+  await page.waitForFunction(() => lvl.phase === 'result');
+  await expect(page.locator('#rc-delta')).toHaveText('Daily challenge: practice only, never rated. A new one tomorrow.');
+  await expect(page.locator('#rc-delta')).not.toContainText('Rating');
+  await expect(page.locator('#rc-stars')).toBeHidden();
+  await expect(page.locator('#rc-next-btn')).toBeHidden();
+  let s = await readState(page);
+  expect(s.driver.daily.length).toBe(1);
+  const day = s.driver.daily[0];
+  expect(S.isDailyEntry(day), JSON.stringify(day)).toBe(true);
+  expect(day).toMatchObject({ date: '2026-12-01', levelId: a.levelId, variant: { xf: a.xf, startHdg: a.startHdg }, attempts: 1 });
+  expect(day.best.timeMs).toBeGreaterThan(0);
+  const best = day.best;
+  // a second, failed attempt counts but keeps the best
+  await page.locator('#result-card button', { hasText: 'Retry' }).click();
+  await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.kind === 'daily', null, { timeout: 10000 });
+  await page.evaluate(() => finishLevel(false));
+  s = await readState(page);
+  expect(s.driver.daily[0].attempts).toBe(2);
+  expect(s.driver.daily[0].best).toEqual(best);
+  await page.locator('#fail-card button', { hasText: 'Levels' }).click();
+  await expect(page.locator('#daily-best')).toContainText("Today's best");
+  // never a run, a level result, a star, an unlock or a rating change
+  expect(s.driver.runs).toEqual(before.driver.runs);
+  expect(s.driver.levels).toEqual(before.driver.levels);
+  expect(s.driver.stats.overallRating).toBe(before.driver.stats.overallRating);
+  expect(await page.evaluate(() => Object.keys(completedLevels).length)).toBe(0);
+  expect(errors).toEqual([]);
+  await context.close();
+
+  // another date draws another challenge
+  const other = await openOn(browser, '2026-12-02');
+  await other.page.click('#tab-levels');
+  await expect(other.page.locator('#daily-what')).toHaveText(b.text);
+  await other.page.click('#daily-play');
+  expect(await other.page.evaluate(() => lvl.def.path)).toEqual(b.path);
+  expect(other.errors).toEqual([]);
+  await other.context.close();
 });

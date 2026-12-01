@@ -78,12 +78,20 @@ test('full student session makes only same-origin static GETs', async ({ page, c
     await page.waitForFunction(n => lvl.phase === 'result' || lvl.drill.round > n, r, { timeout: 5000 });
   }
   await page.waitForFunction(() => lvl.phase === 'result');
+  // today's challenge: start it and let it end
+  await page.click('#tab-levels');
+  await page.click('#daily-play');
+  await page.click('#ready-begin');
+  await page.waitForFunction(() => lvl.phase === 'attempt' && lvl.kind === 'daily', null, { timeout: 10000 });
+  await page.keyboard.down('KeyW'); await page.waitForTimeout(300); await page.keyboard.up('KeyW');
+  await page.evaluate(() => { if (lvl.phase === 'attempt') finishLevel(false); });
   await page.evaluate(() => openDriverReport());
   await expect(page.locator('#an-grade')).not.toHaveText('');
   await page.waitForFunction(() => window.RTStore.get().driver.stats.lastUpdated !== null);
   let s = await readState(page);
   expect(Object.keys(s.driver.levels).length).toBeGreaterThan(0);
   expect(s.driver.drills.length).toBe(1);
+  expect(s.driver.daily.length).toBe(1);
 
   // Path planner: add waypoints and save a path
   await visit('/pages/pathplanner.html');

@@ -546,17 +546,25 @@ function readyMedalsHTML(def) {
 
 function showReadyCard(def) {
   const cps = def.path.length - 1;
-  document.getElementById('ready-level').textContent = `Level ${def.id} · ${def.tier}`;
+  const ch = def.daily;
+  document.getElementById('ready-level').textContent = ch ? `Today's challenge · ${dailyDateLabel(ch.date)}` : `Level ${def.id} · ${def.tier}`;
   document.getElementById('ready-title').textContent = def.name;
-  document.getElementById('ready-goal').textContent =
+  document.getElementById('ready-goal').textContent = (ch
+    ? `Level ${def.id}, ${RTDaily.XF_WORDS[ch.xf]}, starting facing ${RTDaily.HDG_WORDS[ch.startHdg]}. `
+    : '') +
     `Drive through ${cps} checkpoint${cps === 1 ? '' : 's'} in order within ${def.timeLimit}s and stay on the dotted line. ` +
-    `The clock starts after the countdown.`;
+    `The clock starts after the countdown.` + (ch ? ' Practice only: never rated, no stars.' : '');
   const medals = document.getElementById('ready-medals');
   medals.innerHTML = readyMedalsHTML(def);
   medals.hidden = false;
   const pb = document.getElementById('ready-pb');
-  pb.textContent = lvl.pb ? `Your best: ${(lvl.pb.ms / 1000).toFixed(2)}s. Its ghost drives with you.` : '';
-  pb.hidden = !lvl.pb;
+  if (ch) {
+    const day = getDaily(ch.date);
+    pb.textContent = day && day.best ? `Today's best: ${(day.best.timeMs / 1000).toFixed(2)}s over ${day.attempts} attempt${day.attempts === 1 ? '' : 's'}.` : '';
+  } else {
+    pb.textContent = lvl.pb ? `Your best: ${(lvl.pb.ms / 1000).toFixed(2)}s. Its ghost drives with you.` : '';
+  }
+  pb.hidden = !pb.textContent;
   openReadyCard('level');
 }
 
@@ -676,6 +684,10 @@ function finishLevel(success) {
 
   console.log(`[Level ${lvl.id}] Finished: ${success ? 'PASSED' : 'FAILED (time out)'}. Waypoints hit: ${Math.max(0, lvl.nextCp - 1)}/${def.path.length - 1}. Accuracy: ${Math.round(avgAcc * 100)}%. Time: ${lvl.elapsed.toFixed(1)}s / ${def.timeLimit}s. Collisions: ${run.collisions}`);
 
+  // The daily challenge is practice: its own record (driver.daily), never recordLevelAttempt,
+  // never stars, unlocks or a rating change.
+  if (lvl.kind === 'daily') { finishDaily(success, avgAcc, run, def); return; }
+
   if (!success) {
     recordLevelAttempt(lvl.id, { success: false, run });
     lvl.phase = 'fail';
@@ -787,6 +799,7 @@ function hideCards() {
 function retryLevel() {
   hideCards();
   if (lvl.kind === 'drill') { retryDrill(); return; }
+  if (lvl.kind === 'daily') { prepareDaily(lvl.def.daily); runCountdown(); return; }   // the same day's variant
   if (lvl.id) startCountdown(lvl.id);
 }
 // Back to the list: nothing on the field, nothing timed.
@@ -812,7 +825,7 @@ function renderLevelsSidebar() {
   const def = getLevelDef();
   if (lvl.phase !== 'select' && def) {
     ap.style.display = 'flex';
-    document.getElementById('ap-name').textContent  = `Level ${def.id} — ${def.name}`;
+    document.getElementById('ap-name').textContent  = (def.daily ? 'Today · ' : '') + `Level ${def.id} — ${def.name}`;
     document.getElementById('ap-limit').textContent = def.timeLimit + 's';
     document.getElementById('ap-cp').textContent    = `${Math.max(0,lvl.nextCp-1)}/${def.path.length-1}`;
     const acc = lvl.accFrames > 0 ? Math.round(lvl.accInside / lvl.accFrames * 100) : 100;
@@ -822,6 +835,7 @@ function renderLevelsSidebar() {
   } else {
     ap.style.display = 'none';
   }
+  renderDailyCard();
 
   const container = document.getElementById('lvl-list');
   const tiers = [...new Set(LEVELS.map(l => l.tier))];
@@ -847,6 +861,84 @@ function renderLevelsSidebar() {
     }
   }
   container.innerHTML = html;
+}
+
+// ── The daily challenge (js/teleop/daily.js) ──────────────────────────────
+// Today's level, transform and start heading, drawn from the local date. A daily run is
+// a level run with lvl.kind === 'daily' and lvl.def the variant; its result goes to
+// driver.daily only (persist.js recordDailyResult).
+function todaysChallenge() {
+  return RTDaily.challenge(RTDaily.todayKey(), LEVELS, COLLISION_ZONES, { tol: LVL_ACC_TOL, reach: LVL_CP_RADIUS + 0.5 });
+}
+function dailyDef(ch) {
+  return { id: ch.levelId, tier: ch.tier, name: ch.name, timeLimit: ch.timeLimit, path: ch.path, overlayKey: 'daily:' + ch.date + ':' + ch.xf, daily: ch };
+}
+function dailyDateLabel(key) {
+  return RTDaily.keyDate(key).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function prepareDaily(ch) {
+  const def = dailyDef(ch);
+  resetRun('daily', ch.levelId, def.path[0], ch.startHdg);
+  lvl.def = def;
+}
+function startDaily() {
+  if (typeof RTDaily === 'undefined') return;
+  prepareDaily(todaysChallenge());
+  lvl.phase = 'ready';
+  document.getElementById('level-hud').style.display = 'none';
+  showReadyCard(lvl.def);
+  renderLevelsSidebar();
+}
+
+function finishDaily(success, avgAcc, run, def) {
+  const ch = def.daily;
+  const before = getDaily(ch.date);
+  const prevBest = before && before.best ? before.best : null;
+  const day = recordDailyResult(ch, { completed: success, timeMs: run.timeMs, pathAccuracy: run.pathAccuracy, collisions: run.collisions });
+  lvl.style = null;
+  document.getElementById('level-hud').style.display = 'none';
+  if (!success) { lvl.phase = 'fail'; showFailCard(def, avgAcc); }
+  else { lvl.phase = 'result'; showDailyResult(def, run, avgAcc, prevBest, day); }
+  renderLevelsSidebar();
+}
+
+function showDailyResult(def, run, acc, prevBest, day) {
+  const starCount = starsFor(acc, lvl.elapsed / def.timeLimit);
+  const medals = ['', 'bronze', 'silver', 'gold'], label = ['', 'Bronze!', 'Silver!', 'Gold!'];
+  const card = document.getElementById('result-card');
+  card.className = medals[starCount];
+  document.getElementById('rc-medal').innerHTML = window.RT_ICONS ? window.RT_ICONS.medal : '';
+  document.getElementById('rc-title').textContent = label[starCount];
+  document.getElementById('rc-level').textContent = `Today's challenge — Level ${def.id} ${def.name}, ${RTDaily.XF_WORDS[def.daily.xf]}`;
+  document.getElementById('rc-stars').hidden = true;
+  let html = `<b>${lvl.elapsed.toFixed(1)}s</b> of ${def.timeLimit}s &nbsp;|&nbsp; Accuracy <b>${Math.round(acc * 100)}%</b>`;
+  if (run.collisions > 0) html += ` &nbsp;|&nbsp; Collisions <b>${run.collisions}</b>`;
+  if (day && day.best) {
+    const improved = !prevBest || day.best.timeMs !== prevBest.timeMs || day.best.pathAccuracy !== prevBest.pathAccuracy;
+    html += `<br>Today's best <b>${(day.best.timeMs / 1000).toFixed(2)}s</b> · ${day.attempts} attempt${day.attempts === 1 ? '' : 's'}` +
+      (improved && prevBest ? ` &nbsp;<span class="rc-pb">New best today</span>` : '');
+  }
+  document.getElementById('rc-stats').innerHTML = html;
+  document.getElementById('rc-delta').textContent = 'Daily challenge: practice only, never rated. A new one tomorrow.';
+  setListButtons('Levels');
+  document.getElementById('rc-next-btn').style.display = 'none';
+  card.style.display = 'block';
+  requestAnimationFrame(() => card.classList.add('show'));
+}
+
+// The "Today's challenge" card at the top of the Levels panel.
+function renderDailyCard() {
+  const el = document.getElementById('daily-card');
+  if (!el || typeof RTDaily === 'undefined') return;
+  const ch = todaysChallenge();
+  el.setAttribute('data-date', ch.date);
+  document.getElementById('daily-date').textContent = dailyDateLabel(ch.date);
+  document.getElementById('daily-what').textContent = RTDaily.describe(ch);
+  const day = getDaily(ch.date);
+  document.getElementById('daily-best').textContent = !day ? 'Not played yet today.'
+    : day.best ? `Today's best ${(day.best.timeMs / 1000).toFixed(2)}s · ${day.best.pathAccuracy}% on the line · ${day.attempts} attempt${day.attempts === 1 ? '' : 's'}`
+      : `${day.attempts} attempt${day.attempts === 1 ? '' : 's'}, not finished yet.`;
+  el.classList.toggle('active-daily', lvl.kind === 'daily' && lvl.phase !== 'select');
 }
 
 // The attempt panel's best-run row, latest split and ghost toggle (only with a best run).

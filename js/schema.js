@@ -70,7 +70,7 @@
 
   // Driver practice ids (schema 7): js/teleop/drills.js DRILLS and js/teleop/daily.js.
   var DRILL_IDS = ['precision-park', 'heading-hold', 'reaction'];
-  var DAILY_TRANSFORMS = ['none', 'rot180', 'mirror-x', 'mirror-y'];
+  var DAILY_TRANSFORMS = ['rot180', 'mirror-x', 'mirror-y'];
   var DAILY_HEADINGS = [0, 90, 180, -90];
   var TRACE_POS_MAX = 120;   // |x|, |y| in 0.05 ft steps: the 12 ft field is ±120
   var DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

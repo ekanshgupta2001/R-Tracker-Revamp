@@ -162,6 +162,23 @@ test.describe('3D view (WebGL)', () => {
     await page.waitForFunction(() => RT3D.stats().overlay === null);
   });
 
+  test('the daily challenge draws its own variant in 3D, not the plain level', async ({ page }) => {
+    await open3D(page);
+    const v = await page.evaluate(() => { window.RT_DAILY_DATE = '2026-12-01'; switchMode('levels'); startDaily(); return { id: lvl.def.id, xf: lvl.def.daily.xf, path: lvl.def.path }; });
+    await page.waitForFunction(() => RT3D.stats().overlay && /^daily:/.test(RT3D.stats().overlay.key));
+    const s = await stats(page);
+    expect(s.overlay.key).toBe('daily:2026-12-01:' + v.xf);
+    expect(s.overlay.level).toBe(v.id);
+    expect(s.overlay.checkpoints).toBe(v.path.length);
+    // the next checkpoint projects where the variant puts it, not where the level does
+    await page.evaluate(() => beginAttempt());
+    await page.waitForFunction(() => lvl.phase === 'attempt', null, { timeout: 10000 });
+    const cp = await page.evaluate(() => { const o = RT3D.stats(); return o.projected.nextCheckpoint; });
+    expect(cp).toBeTruthy();
+    await page.evaluate(() => exitToSelect());
+    await page.waitForFunction(() => RT3D.stats().overlay === null);
+  });
+
   test('a drill draws its lanes or its target in 3D, with no pace ghost', async ({ page }) => {
     await open3D(page);
     await page.evaluate(() => { switchMode('drills'); startDrill('heading-hold'); });

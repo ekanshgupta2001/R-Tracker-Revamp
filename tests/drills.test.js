@@ -18,8 +18,10 @@ function load() {
   vm.createContext(sb);
   vm.runInContext('const FIELD_FT = 12; let inp = {}, keys = {}, gpIdx = null, inputBuffer = [], inputTime = 0;' +
     "let bot = { x: 0, y: 0, hdg: 0, actualVx: 0, actualVy: 0, actualOmega: 0 }; let cfg = { robotSz: 18, inputDelay: 80 }; let driveMode = 'field', drivetrain = 'mecanum';", sb);
-  for (const f of ['js/teleop/robot.js', 'js/teleop/levels.js', 'js/teleop/drills.js']) vm.runInContext(read(f), sb, { filename: f });
-  return { sb, g: vm.runInContext('({ DRILLS, DRILL_ORDER, COLLISION_ZONES, LVL_ACC_TOL, LVL_CP_RADIUS, parkInside, scorePark, scoreHeading, scoreReaction, reactionOrder, mulberry32, rawFieldDir, routeAround, routeLength, hiveBox, segHitsBox, refReachMs, newDrillRun, updateReaction })', sb) };
+  for (const f of ['js/teleop/robot.js', 'js/teleop/levels.js', 'js/teleop/daily.js']) vm.runInContext(read(f), sb, { filename: f });
+  vm.runInContext('var RTDaily = window.RTDaily;', sb);     // in a page, window is the global object
+  vm.runInContext(read('js/teleop/drills.js'), sb, { filename: 'js/teleop/drills.js' });
+  return { sb, g: vm.runInContext('({ DRILLS, DRILL_ORDER, COLLISION_ZONES, LVL_ACC_TOL, LVL_CP_RADIUS, parkInside, scorePark, scoreHeading, scoreReaction, reactionOrder, mulberry32: window.RTDaily.mulberry32, rawFieldDir, routeAround, routeLength, hiveBox, segHitsBox, refReachMs, newDrillRun, updateReaction })', sb) };
 }
 const { sb, g } = load();
 const { DRILLS, COLLISION_ZONES: ZONES, LVL_ACC_TOL: TOL } = g;

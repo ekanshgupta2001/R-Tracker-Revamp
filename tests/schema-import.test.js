@@ -295,7 +295,7 @@ test('schema 7: empty practice collections, limits, and the ids the app uses', (
   assert.equal(S.LIMITS.drills, 200);
   assert.equal(S.LIMITS.daily, 60);
   assert.deepEqual(clone(S.DRILL_IDS), ['precision-park', 'heading-hold', 'reaction']);
-  assert.deepEqual(clone(S.DAILY_TRANSFORMS), ['none', 'rot180', 'mirror-x', 'mirror-y']);
+  assert.deepEqual(clone(S.DAILY_TRANSFORMS), ['rot180', 'mirror-x', 'mirror-y']);
   assert.deepEqual(clone(S.DAILY_HEADINGS), [0, 90, 180, -90]);
   assert.equal(S.hasProgress(s), false);
   for (const d of [{ traces: { 1: TRACE } }, { drills: [DRILL] }, { daily: [DAY] }]) assert.equal(S.hasProgress(practiceState(d)), true, Object.keys(d)[0]);
@@ -393,7 +393,8 @@ test('schema 7 import: drill results and daily days are validated, de-duplicated
   ];
   const badDays = [
     Object.assign({}, DAY, { date: '2026-02-30' }), Object.assign({}, DAY, { date: '1 Dec 2026' }), Object.assign({}, DAY, { levelId: 13 }),
-    Object.assign({}, DAY, { variant: { xf: 'spin', startHdg: 0 } }), Object.assign({}, DAY, { variant: { xf: 'none', startHdg: 45 } }),
+    Object.assign({}, DAY, { variant: { xf: 'spin', startHdg: 0 } }), Object.assign({}, DAY, { variant: { xf: 'none', startHdg: 0 } }),
+    Object.assign({}, DAY, { variant: { xf: 'rot180', startHdg: 45 } }),
     Object.assign({}, DAY, { attempts: -1 }), Object.assign({}, DAY, { best: { timeMs: 0, pathAccuracy: 90, collisions: 0 } }),
     Object.assign({}, DAY, { best: { timeMs: 900, pathAccuracy: 120, collisions: 0 } }), Object.assign({}, DAY, { lastPlayed: 'today' })
   ];

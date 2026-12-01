@@ -726,7 +726,7 @@
       out.cameraPosition = rounded(camera.position);
       out.cameraTarget = lastTarget ? rounded(lastTarget) : null;
       out.fov = camera.fov;
-      out.overlay = overlay ? { level: overlay.spec.id, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible, ghostOpacity: overlay.ghostOpacity(),
+      out.overlay = overlay ? { level: overlay.spec.id, key: overlayKey, checkpoints: overlay.checkpoints.length, states: overlay.states(), ghost: overlay.ghost.visible, ghostOpacity: overlay.ghostOpacity(),
         pbGhost: overlay.pbGhost.visible, pbGhostOpacity: overlay.pbGhostOpacity() } : null;
       // where the robot and the next checkpoint fall in the view (normalised device coords, −1..1)
       camera.updateMatrixWorld();

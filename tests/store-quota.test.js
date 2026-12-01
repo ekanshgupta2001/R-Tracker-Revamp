@@ -49,7 +49,7 @@ function fill(s) {
   for (let i = 1; i < 300; i++) q.push(i % 2 ? 11 : -11, i % 2 ? -12 : 12, 3);
   for (let id = 1; id <= 12; id++) s.driver.traces[id] = { v: 1, ms: 29900, rs: 18, q: q.slice(), cp: [1000], at: id };
   for (let i = 0; i < 150; i++) s.driver.drills.push({ drillId: 'reaction', score: 70, metrics: { seed: i, reachMs: 1800, reactMs: 320, reached: 6, targets: 6, collisions: 0, defaultPhysics: true }, sessionId: 's_1', timestamp: i });
-  for (let i = 0; i < 60; i++) s.driver.daily.push({ date: '2026-01-' + String(1 + (i % 28)).padStart(2, '0'), levelId: 1 + (i % 12), variant: { xf: 'none', startHdg: 0 }, attempts: 3, best: { timeMs: 4000, pathAccuracy: 90, collisions: 0 }, lastPlayed: i });
+  for (let i = 0; i < 60; i++) s.driver.daily.push({ date: '2026-01-' + String(1 + (i % 28)).padStart(2, '0'), levelId: 1 + (i % 12), variant: { xf: 'rot180', startHdg: 0 }, attempts: 3, best: { timeMs: 4000, pathAccuracy: 90, collisions: 0 }, lastPlayed: i });
   for (let i = 0; i < 400; i++) s.driver.runs.push({ levelId: 1 + (i % 12), sessionId: 's_' + (i % 9), completed: true, timeMs: 3000, pathAccuracy: 90, collisions: 0, atSpeedFraction: 0.5, styleMetrics: { smoothness: 70, stability: 70, strafe: null, turn: 60, turnOvershootDeg: 9.5, recovery: 70, sufficient: true }, physics: { maxSpd: 6.5, turnRate: 380, accel: 20, braking: 20, inputDelay: 80 }, rated: true, timestamp: i });
   for (let i = 0; i < 12; i++) s.driver.coachReports.push({ overallScore: 70, generatedAt: i, overallSummary: 'x'.repeat(400) });
 }
