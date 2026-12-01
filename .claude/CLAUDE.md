@@ -137,7 +137,7 @@ R-Tracker/
 ├── js/
 │   ├── schema.js               # RTSchema — state shape, LIMITS, migrate, validateImport
 │   ├── store.js                # RTStore — the only persistence layer
-│   ├── grader.js               # gradeTheoryAnswer() — rubric-2 (copy / keyword-dump / negation flags)
+│   ├── grader.js               # gradeTheoryAnswer() — rubric-3 (stems, co-occurrence, clause-aware negation, copy / dump flags)
 │   ├── java-structure.js       # RTJavaStructure — tolerant Java tokenizer + block/statement parser (never executes)
 │   ├── code-check.js           # checkCode(), getPhaseRequirements() — structural-2 engine (gates → criteria → forbidden)
 │   ├── bkt.js / report.js / report-templates.js / charts.js   (Phase 3)
@@ -158,12 +158,13 @@ R-Tracker/
 ├── tools/sky-art.mjs           # source of every sky layer: SVG (sky, stars, mist) + renderRange() (ray-marched real terrain, lakes, volumetric clouds; canvas)
 ├── tools/fetch-dem.mjs         # DEV-ONLY: downloads the elevation tiles into tools/dem/ (git-ignored PNGs; README there has source + attribution)
 ├── tools/bake-sky.mjs          # bakes tools/sky-art.mjs into assets/sky/*.webp (dev only, never at runtime)
+├── tools/grader-diagnose.mjs    # DEV-ONLY: per-sample theory-grader diagnostics over the fixtures (overlap, density, negation, agreement)
 ├── tests/
 │   ├── serve.js                # zero-dependency static server used by playwright.config.js
 │   ├── helpers/state.js        # seed/read state, quiz helpers
 │   ├── *.spec.js               # Playwright: smoke, network-audit, persistence, report, curriculum, teleop-rating, responsive
 │   ├── *.test.js               # node --test: grader / code-check / driver-rating fixtures
-│   └── fixtures/               # theory-samples.json, driver-runs.json, code-samples/
+│   └── fixtures/               # theory-samples.json, theory-paraphrases/-misconceptions/-heldout.json, driver-runs.json, code-samples/
 ├── playwright.config.js
 ├── netlify.toml                # static publish + security headers incl. CSP
 ├── AUDIT.md                    # running log of every data flow and why it is safe
@@ -282,6 +283,12 @@ R-Tracker/
 - Schema 5 (2026-09-26): path-planner coordinates are on Pedro's 141.5 × 141.5 in field (the field
   image is the six tiles wall to wall); migration 5 scales older waypoints and control points by
   141.5 / 144 so each stays on the same spot of the image.
+- Schema 6 (2026-11-29): graded `theoryAnswers[sid]` carry `checkedWith` (`rubric-N`), `check`
+  (`{ v, need, hits[], missed[], negated[], flags[] }` of the latest attempt) and `bestCheck` (the
+  same, from the attempt that set `bestScore`; a failed attempt never replaces it on a passed answer).
+  Migration 6 stamps `checkedWith: 'rubric-2'` on older graded answers. Import clears a bad
+  `checkedWith` and drops a malformed `check`/`bestCheck` with a warning (ids `/^[a-z0-9-]{1,40}$/`,
+  ≤ 12 per list, `need` 1–12, known flags only); `bestScore` is range-checked like `score`.
 
 ### Path planner
 - `js/pathplanner/codegen.js` emits a Pedro Pathing 3 class: `PoseFactory.degrees()`, one `Path`
@@ -298,17 +305,53 @@ R-Tracker/
 - Phase 0: Java quiz (10 MC, 80% to pass, unlocks Phase 1). Phases 1–2: code lessons with MC checks.
   Phases 3–5: theory sections first (written answers, rubric-graded), then code sections. Advanced 1–2:
   reference modules. Capstone: project brief with rubric.
-- Theory (`js/grader.js`, `rubric-2`): each `written_answer` check carries a `rubric` (required
-  concepts with accepted phrasings, disqualifiers, threshold, per-concept hints, optional
-  `negatable: true` per concept) and `minWords` (30/40), or `graded: false` ("Reflection — share with
-  your mentor"). Before concepts are scored the answer is rejected (score ≤ 30, `flags[]`) when it is
-  too short, when its 4-gram overlap with question + `learn` + hints + labels + phrases is ≥ 0.50
-  (`copied`; 0.35–0.50 only adds `copy-note`), when its stopword ratio is < 0.18 or ≥ 80% of its words
-  are rubric phrases (`keyword-dump`); a `negatable` concept preceded by a negator within 2 tokens is
-  `negated:<id>`. Calibrated on `tests/fixtures/theory-samples.json` (83 samples incl. 35 attacks;
-  correct answers reach at most 0.25 overlap / 0.52 density) — keep the originals at 48/48 and no
-  correct sample flagged. Resubmitting a passed answer logs `graded: false` (no BKT credit);
-  10 s cooldown (`RT_THEORY_COOLDOWN_MS` override).
+- Theory (`js/grader.js`, `rubric-3`): each `written_answer` check carries a `rubric` and `minWords`
+  (30/40), or `graded: false` ("Reflection — share with your mentor"). A rubric has an integer
+  `minConcepts` (3-concept questions pass at 2 of 3, `theory-noise` at 3 of 3, 4-concept at 3 of 4;
+  `threshold` is only a fallback), concepts `{ id, title (2–5 word checklist item), label, hint,
+  phrases, cooccur?, negatable? }` and `disqualifiers` `{ phrases, feedback, negatable? }`. One pass,
+  `RTGrader.analyze()`, gives tokens (identical to `tokens()`), stems, sentence and clause ids, and
+  `findPhrase()` both matches and locates. A phrase word matches a token when equal (apostrophe
+  optional), when the stems are equal and the word is a base form (`light` ↔ "lighting", not the
+  reverse; conservative stemmer, never -er/-est/-ment/-ness), when the token starts with a 5+ letter
+  word (`oscillat`), or within `wordMatch` (same first letter, no vowel-for-vowel swap); words with
+  digits match only exactly; no raw substring search. A `cooccur` rule matches one term from each group
+  in one sentence within `window` tokens. Before concepts are scored the answer is rejected (score ≤ 30,
+  `flags[]`) when it is too short, when its 4-gram overlap with question + `learn` + hints + labels +
+  titles + phrases + co-occurrence terms is ≥ 0.50 (`copied`; 0.35–0.50 only adds `copy-note`), or when
+  its stopword ratio is < 0.18 or ≥ 80% of its tokens are rubric evidence (`keyword-dump`), so
+  co-occurrence never rescues a pasted answer. Negation (`negatable` concepts) is clause-aware: a
+  negator ≤ 4 tokens before the evidence in the same clause with only function words, intensifiers
+  or light verbs between ("will not go past the target", "does not depend on lighting"), or ≤ 8
+  across a list of key ideas joined by and/or/nor ("neither does the distance or the angle"); or a
+  denial after it: a fixed form ("has nothing to do with", "is irrelevant") or a negator plus a
+  denial verb ("doesn't matter", "never change the result", "is not helpful"). "not only / not just
+  / doesn't just / no matter / no doubt" never negate, and a denial inside an if/unless/whether clause
+  is only supposed. **An answer with a negated concept cannot pass** (score ≤ 40, "You wrote the
+  opposite of …"), however many other ideas it names; concepts whose words are routinely denied in a
+  correct answer are therefore not `negatable` (hsv `rgb-absolute`: "hue does not depend on
+  brightness"; closed-loop `variation`: "with closed-loop the battery doesn't matter") and their
+  misconceptions are disqualifier phrases instead (role swaps such as "RGB is the more stable",
+  "open-loop is the more reliable"). Every disqualifier group is `negatable` and does not fire after a
+  negator or "if/unless/whether" ≤ 3 tokens before it; universal claims ("works in every room",
+  "always gives the same") are disqualifiers. A pass scores 70–100, a fail 0–60.
+  Results carry `need`, `total`, `checklist[{ id, hit, negated, via }]` and `reasons[{ flag, text }]`
+  from `RTGrader.flagReason()`; `{ explain: true }` adds a `debug` object that is never stored. The
+  card shows "2 of 3 key ideas", a reason line per flag and a tick/cross checklist with hints, never
+  a score; after a reload it is rebuilt from the stored `check` (a passed answer: `bestCheck`), and an
+  answer checked by an earlier rubric keeps its verdict with a quiet note. Calibrated with
+  `node tools/grader-diagnose.mjs` on four fixtures: `theory-samples.json` (87 samples: 48 graded
+  originals + 4 reflections, then 35 attacks), the frozen `theory-paraphrases.json` (109 synthetic
+  answers written blind to the matcher: 72 correct, 37 partial), the frozen
+  `theory-misconceptions.json` (36 answers a mentor would mark wrong — the opposite stated, a classic
+  misconception, or fluent and off-topic with a key noun — written blind and seeded with five
+  reviewer probes; 28/36 failed before the rules above, all 36 must fail) and `theory-heldout.json`
+  (72 answers written blind, then used to remove three loose rules, so a regression set with floors:
+  correct ≥ 90% passing, partials ≥ 85% failing). Now: originals 48/48, all 35 attacks fail,
+  paraphrases 72/72 correct passing and 37/37 partials failing (concept agreement 354/355),
+  misconceptions 36/36 failing, held-out 48/48 and 23/24; correct answers reach at most 0.25 overlap /
+  0.48 density. Never edit a fixture to fit the grader. Resubmitting a passed answer logs `graded: false` (no BKT credit); 10 s cooldown
+  (`RT_THEORY_COOLDOWN_MS` override).
 - Code (`js/code-check.js` `structural-2` + `js/curriculum/code-rules.js` `rules-4`):
   `checkCode(phaseId, code, { references, kit })` parses the submission with `RTJavaStructure`
   (`js/java-structure.js`: tokens → block tree → statements → flat indexes of types/fields/methods/
@@ -423,8 +466,9 @@ R-Tracker/
   50 KB timing budget), `code-check.test.js` (every phase's good/bad/stuffed/deadcode/partial/renamed
   fixture in `fixtures/code-samples/` plus `labels.json` agreement ≥ 90%, lesson-snippet paste flagged,
   the never-executes source scan), `phase5-kit.test.js` (one-bug-fixed matrix must be diagonal),
-  `grader.test.js` (theory fixtures + attacks), `schema-import.test.js` (verified-without-proof
-  downgrade), `quiz.spec.js`, and the MC-lock / hint-paste cases in `curriculum.spec.js`. To run
+  `grader.test.js` (theory fixtures + attacks + the paraphrase set, matcher and negation cases),
+  `schema-import.test.js` (verified-without-proof downgrade, schema 6 theory fields), `quiz.spec.js`,
+  and the MC-lock / hint-paste / restored-card cases in `curriculum.spec.js`. To run
   Playwright specs concurrently with `npm test`, use a scratch config that re-exports
   `playwright.config.js` with another port, an absolute `webServer.command` and `cwd`.
 - Tests navigate with `page.goto`, never by clicking sidebar links (the page transition can delay

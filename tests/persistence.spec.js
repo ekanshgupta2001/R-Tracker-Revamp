@@ -62,7 +62,7 @@ test('export → clear → import restores identical state; banner tracks unsave
   const text = fs.readFileSync(await dl.path(), 'utf8');
   const exported = JSON.parse(text);
   expect(exported.meta.app).toBe('r-tracker');
-  expect(exported.schemaVersion).toBe(5);
+  expect(exported.schemaVersion).toBe(6);
   await expect(page.locator('#rt-dirty-banner')).toBeHidden();
   await expect(page.locator('#sb-progress-status')).toHaveText(/Exported/);
 
@@ -204,10 +204,10 @@ test('imported strings render escaped and unsupported files are rejected', async
   expect(bad.ok).toBe(false);
 });
 
-// Schema 1 → 4: a v1 export (no per-run records, style numbers sampled at any speed)
+// Schema 1 → latest: a v1 export (no per-run records, style numbers sampled at any speed)
 // imports cleanly, keeps every level aggregate, session and coach report, gains an
 // empty driver.runs, and drops the old style numbers to "no reading" (null).
-test('older progress files migrate to schema 4 without losing anything', async ({ page }) => {
+test('older progress files migrate to the latest schema without losing anything', async ({ page }) => {
   await page.goto('/', { waitUntil: 'load' });
   await page.waitForSelector('#sidebar');
   const v1 = makeSampleState();
@@ -217,7 +217,7 @@ test('older progress files migrate to schema 4 without losing anything', async (
   const r = await page.evaluate(s => RTStore.importJSON(JSON.stringify(s)), v1);
   expect(r.ok, r.error).toBe(true);
   const s = await readState(page);
-  expect(s.schemaVersion).toBe(5);
+  expect(s.schemaVersion).toBe(loadSchema().SCHEMA_VERSION);
   expect(s.driver.runs).toEqual([]);
   expect(s.driver.levels['1'].bestStars).toBe(3);
   expect(s.driver.levels['2'].attempts).toBe(2);
@@ -284,7 +284,7 @@ test('importing a year of real progress keeps verified phases that carry a passi
   await page.waitForFunction(() => window.RTStore && RTStore.get().paths.length === 1 && RTStore.get().driver.sessions.length > 100, null, { timeout: 10000 });
   await page.waitForSelector('#sidebar');
   const s = await readState(page);
-  expect(s.schemaVersion).toBe(5);
+  expect(s.schemaVersion).toBe(loadSchema().SCHEMA_VERSION);
   for (const pid of ['phase0', 'phase1', 'phase2']) expect(s.curriculum.phases[pid].status, pid).toBe('verified');
   expect(s.curriculum.phases.phase1.checkedWith).toBe('structural-2/rules-4');
   expect(s.curriculum.phases.phase3.status).toBe('in_progress');
