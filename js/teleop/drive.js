@@ -36,8 +36,8 @@
 //      body (the sideways force that needs, v·ω, stays well under the traction cap); a robot
 //      that spins while driving therefore curves the way a real one does. Tank drive has no
 //      sideways component at all.
-//   5. rotate to the field frame and integrate; the field walls and (in free drive) the field
-//      elements clamp the position and kill the velocity into them.
+//   5. rotate to the field frame and integrate; the field walls and the field elements (solid
+//      in Free Drive and in Levels) clamp the position and kill the velocity into them.
 
 const STRAFE_EFF = 0.80;   // strafe speed as a share of forward speed at the same wheel speed
 const MOTOR_TAU  = 0.20;   // s — first-order motor/drivetrain time constant
