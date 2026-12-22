@@ -24,6 +24,7 @@
   --gold-soft: rgba(232, 176, 75, 0.22);
   /* gold / burgundy as TEXT on glass: darkened on light glass, the accent itself on dark */
   --gold-text: #a8651a;
+  --unsaved-text: #7a4508;                  /* sidebar: "not in a file yet" */
   --burgundy-text: var(--burgundy-bright);
 
   /* sky */
@@ -41,17 +42,26 @@
      because the zenith is deep blue in both themes */
   --text-on-sky-2: #dfe7f3;
   --on-sky-shadow: 0 1px 3px rgba(10, 30, 60, 0.55), 0 2px 14px rgba(10, 30, 60, 0.45);
-  /* text placed on the cloud sea (Home's TOOLS label): white clouds by day */
-  --text-on-cloud: #22314a;
-  --on-cloud-shadow: 0 1px 6px rgba(255, 255, 255, 0.7);
+  --accent-on-sky: #f0a3b4;                 /* "R-Tracker" in About's title */
 
   /* glass — Level 1 nav / Level 2 content / Level 3 tool */
-  --glass-nav: rgba(222, 234, 247, 0.48);
-  --glass: rgba(222, 234, 247, 0.55);
-  --glass-tool: rgba(226, 236, 248, 0.78);
-  --glass-side: rgba(222, 234, 247, 0.46);
-  --glass-work: rgba(226, 236, 248, 0.84);  /* tool panels people read and type in (TeleOp, Path Planner, Strategy) */
+  --glass-nav: rgba(230, 238, 248, 0.80);
+  --glass: rgba(232, 239, 248, 0.80);
+  --glass-tool: rgba(234, 241, 249, 0.88);
+  --glass-side: rgba(230, 238, 248, 0.80);
+  --glass-work: rgba(234, 241, 249, 0.90);  /* tool panels people read and type in (TeleOp, Path Planner, Strategy) */
   --glass-blur: 20px;
+  /* Home's liquid glass (css/home.css): tint, backdrop brightness, inner glow, sheen, bevelled rim */
+  --lg-tint: rgba(240, 245, 251, 0.52);
+  --lg-lift: 1.12;
+  --lg-inner: rgba(255, 255, 255, 0.45);
+  --lg-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, 0.2) 100%);
+  --lg-rim: linear-gradient(135deg, #fff 0%, rgba(255, 255, 255, 0.35) 28%, rgba(255, 255, 255, 0.18) 55%, rgba(255, 255, 255, 0.95) 100%);
+  --lg-text: #22304a;                       /* small text on it */
+  --ink-on-text: #f7f9fc;                   /* label on a button filled with --text */
+  --phase-rest: rgba(22, 35, 58, 0.2);      /* phases still ahead on Home's phase line */
+  /* Home: the sky deepens behind the logo and greeting, so white text holds up over cloud */
+  --home-shade: radial-gradient(ellipse 62% 46% at 16% 12%, rgba(6, 28, 74, 0.5) 0%, rgba(6, 28, 74, 0.32) 45%, rgba(6, 28, 74, 0) 100%);
   --glass-border: rgba(255, 255, 255, 0.62);
   --glass-border-strong: rgba(255, 255, 255, 0.78);
   --glass-highlight: rgba(255, 255, 255, 0.85);
@@ -116,23 +126,54 @@
   --sim-light-sky: #e4edf7;
   --sim-light-ground: #6b6f76;
   --sim-light-ambient: #ffffff;
-  --sim-field: #ffffff;
-  --sim-wall: rgba(214, 230, 246, 0.16);
-  --sim-wall-frame: #aab3be;
-  --sim-post: #8d97a4;
-  --sim-hive: #8c8c8c;
-  --sim-hive-accent: #ffcd51;
-  --sim-hive-cell-red: #e8262c;
-  --sim-hive-cell-blue: #2532e0;
-  --sim-hive-cell-inner: #c7c7c7;
-  --sim-flower: #ffd15b;
-  --sim-flower-centre: #1c160c;
-  --sim-chassis: #b9c0c9;
-  --sim-plate: #3b4049;
-  --sim-wheel: #5c6470;
-  --sim-roller: #24272c;
+  --sim-field: #cdd0d4;   /* tint over the painted tiles: keeps the white level path readable */
+  --sim-wall: rgba(222, 234, 244, 0.13);
+  --sim-wall-frame: #26282c;
+  --sim-post: #1d1f22;
+  --sim-hive-accent: #f5c518;
+  --sim-hive-cell-red: #d81e24;
+  --sim-hive-cell-blue: #2130cf;
+  --sim-flower: #f0a22c;
+  --sim-wheel: #e6b91c;
+  --sim-roller: #2a2c30;
   --sim-hub: #2d3138;
-  --sim-battery: #1e2228;
+  /* the tiles and the floor round the field */
+  --sim-ground: #8e969f;
+  --sim-tile: #75787d;
+  --sim-tile-seam: #3f4247;
+  --sim-tile-light: #94979c;
+  --sim-tape-red: #c8202a;
+  --sim-tape-blue: #1f49c9;
+  /* HIVE and FLOWER parts */
+  --sim-frame: #c9ced4;
+  --sim-casting: #24262a;
+  --sim-steel: #b4b9c0;
+  --sim-arm: #b9b6b1;
+  --sim-rod: #4b4f56;
+  --sim-sign: #efe58f;
+  --sim-letter-ink: #17150f;
+  --sim-cell-skin: rgba(228, 238, 246, 0.2);
+  --sim-tag-white: #f4f5f6;
+  --sim-tag-black: #101113;
+  --sim-flower-base: #26282c;
+  --sim-stem: #3f9e35;
+  --sim-backstop: #7a3d9c;
+  /* POLLEN and NECTAR */
+  --sim-pollen: #f7cf1d;
+  --sim-pollen-hole: #6a5205;
+  --sim-nectar-red: #dc1f26;
+  --sim-nectar-red-hole: #4d0609;
+  --sim-nectar-blue: #1f45d6;
+  --sim-nectar-blue-hole: #08144d;
+  /* the robot */
+  --sim-robot-plate: #7fa0ba;
+  --sim-print: #c0c4c8;
+  --sim-channel: #6d7178;
+  --sim-sprocket: #d97f24;
+  --sim-bracket: #2c4a9a;
+  --sim-motor: #e2ab1a;
+  --sim-flywheel: #2b2d31;
+  --sim-plate-text: #ffffff;
   --sim-alliance-red: #d6262e;
   --sim-alliance-blue: #2756d8;
   --sim-stl: #6c7480;
@@ -169,15 +210,23 @@ html:not(.light) {
   --text-muted: #b6c0d0;
   --text-faint: #a3afc2;
   --gold-text: var(--gold);
+  --unsaved-text: var(--gold);
   --burgundy-text: #d1607d;
-  --text-on-cloud: #eef2f8;
-  --on-cloud-shadow: 0 1px 3px rgba(4, 8, 24, 0.7), 0 2px 12px rgba(4, 8, 24, 0.5);
 
-  --glass-nav: rgba(12, 22, 42, 0.45);
-  --glass: rgba(12, 22, 42, 0.58);
+  --glass-nav: rgba(12, 22, 42, 0.62);
+  --glass: rgba(12, 22, 42, 0.68);
   --glass-tool: rgba(12, 22, 42, 0.8);
-  --glass-side: rgba(12, 22, 42, 0.46);
+  --glass-side: rgba(12, 22, 42, 0.62);
   --glass-work: rgba(12, 22, 42, 0.84);
+  --lg-tint: rgba(16, 28, 54, 0.42);
+  --lg-lift: 1.1;
+  --lg-inner: rgba(150, 180, 235, 0.13);
+  --lg-sheen: linear-gradient(155deg, rgba(190, 212, 255, 0.17) 0%, rgba(190, 212, 255, 0.03) 40%, rgba(190, 212, 255, 0) 62%, rgba(190, 212, 255, 0.08) 100%);
+  --lg-rim: linear-gradient(135deg, rgba(214, 228, 255, 0.7) 0%, rgba(214, 228, 255, 0.16) 30%, rgba(214, 228, 255, 0.08) 55%, rgba(214, 228, 255, 0.5) 100%);
+  --lg-text: var(--text-secondary);
+  --ink-on-text: #16233a;
+  --phase-rest: rgba(255, 255, 255, 0.2);
+  --home-shade: linear-gradient(transparent, transparent);
   --glass-border: rgba(255, 255, 255, 0.16);
   --glass-border-strong: rgba(255, 255, 255, 0.22);
   --glass-highlight: rgba(255, 255, 255, 0.18);
@@ -232,23 +281,50 @@ html:not(.light) {
   --sim-light-sky: #c8d5ea;
   --sim-light-ground: #444b58;
   --sim-light-ambient: #e3e9f4;
-  --sim-field: #f2f4f8;
-  --sim-wall: rgba(196, 218, 242, 0.14);
-  --sim-wall-frame: #9ea8b5;
-  --sim-post: #85909e;
-  --sim-hive: #8c8c8c;
-  --sim-hive-accent: #ffcd51;
-  --sim-hive-cell-red: #e8262c;
-  --sim-hive-cell-blue: #2f3ce6;
-  --sim-hive-cell-inner: #c2c4c8;
-  --sim-flower: #ffd15b;
-  --sim-flower-centre: #1c160c;
-  --sim-chassis: #b9c0c9;
-  --sim-plate: #3b4049;
-  --sim-wheel: #5c6470;
-  --sim-roller: #24272c;
+  --sim-field: #c2c8d4;
+  --sim-wall: rgba(222, 234, 244, 0.13);
+  --sim-wall-frame: #26282c;
+  --sim-post: #1d1f22;
+  --sim-hive-accent: #f5c518;
+  --sim-hive-cell-red: #d81e24;
+  --sim-hive-cell-blue: #2130cf;
+  --sim-flower: #f0a22c;
+  --sim-wheel: #e6b91c;
+  --sim-roller: #2a2c30;
   --sim-hub: #2d3138;
-  --sim-battery: #1e2228;
+  --sim-ground: #17233d;
+  --sim-tile: #62666d;
+  --sim-tile-seam: #383b41;
+  --sim-tile-light: #80848b;
+  --sim-tape-red: #c8202a;
+  --sim-tape-blue: #1f49c9;
+  --sim-frame: #c9ced4;
+  --sim-casting: #24262a;
+  --sim-steel: #b4b9c0;
+  --sim-arm: #b9b6b1;
+  --sim-rod: #4b4f56;
+  --sim-sign: #efe58f;
+  --sim-letter-ink: #17150f;
+  --sim-cell-skin: rgba(228, 238, 246, 0.2);
+  --sim-tag-white: #f4f5f6;
+  --sim-tag-black: #101113;
+  --sim-flower-base: #26282c;
+  --sim-stem: #3f9e35;
+  --sim-backstop: #7a3d9c;
+  --sim-pollen: #f7cf1d;
+  --sim-pollen-hole: #6a5205;
+  --sim-nectar-red: #dc1f26;
+  --sim-nectar-red-hole: #4d0609;
+  --sim-nectar-blue: #1f45d6;
+  --sim-nectar-blue-hole: #08144d;
+  --sim-robot-plate: #7fa0ba;
+  --sim-print: #c0c4c8;
+  --sim-channel: #6d7178;
+  --sim-sprocket: #d97f24;
+  --sim-bracket: #2c4a9a;
+  --sim-motor: #e2ab1a;
+  --sim-flywheel: #2b2d31;
+  --sim-plate-text: #ffffff;
   --sim-alliance-red: #df3038;
   --sim-alliance-blue: #3a68e8;
   --sim-stl: #737b87;
@@ -325,12 +401,15 @@ html.rt-theming.rt-sunrise *, html.rt-theming.rt-sunrise *::before, html.rt-them
    `node tools/bake-sky.mjs` regenerates assets/sky/*.webp. Only opacity and
    transform of these layers ever animate.
 
+   The land is Mount Rundle over Vermilion Lakes, Banff: a render of the real
+   mountain (credits on the About page). The day sun is baked in, just out of
+   frame on the right, and the scene carries its own haze.
+
    Layers, bottom to top: day sky, night sky, two star tiles, the dusk/dawn
-   band, the sun, the moon (both CSS, below the land so they set behind the
-   peaks), day land, night land (alpine range + cloud sea, transparent above), the
-   drifting mist, the vignette. Sun and moon sit in art-board coordinates:
-   --s is the `cover` scale of the 1440x900 board, so `50% + (x − 720)·s`
-   lands on the same pixel as the baked art. */
+   band, the moon (CSS, below the land so it sets behind the peaks), day land,
+   night land (transparent above the ridge), the vignette. The moon sits in
+   art-board coordinates: --s is the `cover` scale of the 1440x900 board, so
+   `50% + (x − 720)·s` lands on the same pixel as the baked art. */
 #rt-atmosphere {
   --s: max(100vw / 1440, 100vh / 900);
   position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
@@ -342,10 +421,10 @@ html.rt-theming.rt-sunrise *, html.rt-theming.rt-sunrise *::before, html.rt-them
 /* Only the showing theme's rasters load with the page; sidebar.js adds
    rt-sky-both once the page is idle so the other theme is decoded before the
    first toggle. */
-html.light .atm-day, html.rt-sky-both .atm-day { background-image: url('../assets/sky/day-sky.webp'); }
-html.light .atm-land-day, html.rt-sky-both .atm-land-day { background-image: url('../assets/sky/day-land.webp'); }
+html.light .atm-day, html.rt-sky-both .atm-day { background-image: url('../assets/sky/rundle-day-sky.webp'); }
+html.light .atm-land-day, html.rt-sky-both .atm-land-day { background-image: url('../assets/sky/rundle-day-land.webp'); }
 html:not(.light) .atm-night, html.rt-sky-both .atm-night { background-image: url('../assets/sky/night-sky.webp'); }
-html:not(.light) .atm-land-night, html.rt-sky-both .atm-land-night { background-image: url('../assets/sky/night-land.webp'); }
+html:not(.light) .atm-land-night, html.rt-sky-both .atm-land-night { background-image: url('../assets/sky/rundle-night-land.webp'); }
 html:not(.light) .atm-stars-a, html.rt-sky-both .atm-stars-a { background-image: url('../assets/sky/stars-a.webp'); }
 html:not(.light) .atm-stars-b, html.rt-sky-both .atm-stars-b { background-image: url('../assets/sky/stars-b.webp'); }
 
@@ -356,14 +435,6 @@ html:not(.light) .atm-stars-b, html.rt-sky-both .atm-stars-b { background-image:
 }
 .atm-stars-b { background-position: 173px 91px; }
 
-/* The sun: bloom + haze-veiled disc, centred on board (1375, 115), right of Home's content column. */
-#rt-atmosphere .atm-sun {
-  inset: auto; width: calc(1040 * var(--s)); height: calc(1040 * var(--s));
-  left: calc(50% + 135 * var(--s)); top: calc(50% - 855 * var(--s));
-  background: radial-gradient(circle closest-side,
-    rgba(255, 251, 242, 0.95) 0%, rgba(255, 249, 236, 0.9) 4.6%, rgba(255, 243, 220, 0.55) 8.6%,
-    rgba(255, 238, 210, 0.32) 13%, rgba(255, 230, 191, 0.18) 25%, rgba(255, 230, 191, 0.05) 60%, rgba(255, 230, 191, 0) 100%);
-}
 /* The moon: disc, three faint maria, a cool halo; board (1375, 115). */
 #rt-atmosphere .atm-moon {
   inset: auto; width: calc(300 * var(--s)); height: calc(300 * var(--s));
@@ -383,33 +454,16 @@ html:not(.light) .atm-stars-b, html.rt-sky-both .atm-stars-b { background-image:
 .atm-dusk::after { background: linear-gradient(180deg, rgba(255, 206, 150, 0) 0%, rgba(255, 200, 142, 0.55) 42%, rgba(238, 146, 160, 0.42) 62%, rgba(160, 84, 132, 0.26) 80%, rgba(160, 84, 132, 0) 100%); }
 @keyframes atmBand { 0% { opacity: 0; } 45% { opacity: 1; } 100% { opacity: 0; } }
 
-/* Drifting mist over the cloud sea: the only thing that moves at rest. */
-#rt-atmosphere .atm-mist {
-  inset: auto; left: 0; width: 112%; top: calc(50% - 30 * var(--s)); height: calc(170 * var(--s));
-  background: url('../assets/sky/mist.webp') 0 0 / 100% 100% no-repeat;
-  opacity: 0.6;
-  /* steps: the mist moves one pixel about once a second instead of every frame,
-     so the glass above re-blurs once a second, not 120 times (measured: smooth
-     drift took Home from 122 to 91 fps idle) */
-  animation: atmDrift 90s steps(96) infinite alternate;
-}
-@keyframes atmDrift { from { transform: translateX(0); } to { transform: translateX(-6%); } }
-/* Pages with many blurred surfaces (every one re-blurs when the mist moves)
-   and the TeleOp simulator opt out with data-drift="off": drift runs on Home,
-   About and 404 only. */
-#rt-atmosphere[data-drift="off"] .atm-mist { animation: none; }
 /* Home only (js/home-motion.js adds .rt-parallax and drives --px/--py in
    −1…1 from the pointer): each layer drifts by its depth. The independent
    `translate`/`scale` properties compose with the sunset's `transform`. */
 #rt-atmosphere.rt-parallax .atm { scale: 1.03; }
 #rt-atmosphere.rt-parallax .atm-stars-a, #rt-atmosphere.rt-parallax .atm-stars-b { translate: calc(var(--px, 0) * -3px) calc(var(--py, 0) * -2px); }
-#rt-atmosphere.rt-parallax .atm-sun, #rt-atmosphere.rt-parallax .atm-moon { translate: calc(var(--px, 0) * -4px) calc(var(--py, 0) * -3px); }
+#rt-atmosphere.rt-parallax .atm-moon { translate: calc(var(--px, 0) * -4px) calc(var(--py, 0) * -3px); }
 #rt-atmosphere.rt-parallax .atm-land-day, #rt-atmosphere.rt-parallax .atm-land-night { translate: calc(var(--px, 0) * -10px) calc(var(--py, 0) * -6px); }
-#rt-atmosphere.rt-parallax .atm-mist { translate: calc(var(--px, 0) * -18px) calc(var(--py, 0) * -8px); }
 #rt-atmosphere .atm-vignette { background: radial-gradient(ellipse at 50% 50%, rgba(8, 20, 44, 0) 55%, rgba(8, 20, 44, 0.36) 100%); }
 
-/* Resting states: day shows the sun; night hides it below the ridge and shows
-   the moon and stars. No transitions here, so a page never animates on load. */
+/* Resting states: night shows the moon and stars. No transitions here, so a page never animates on load. */
 .atm-night, .atm-land-night, .atm-stars-a, .atm-stars-b, .atm-moon { opacity: 0; }
 #rt-atmosphere .atm-moon { transform: translateY(calc(460 * var(--s))); }
 html:not(.light) .atm-night, html:not(.light) .atm-land-night,
@@ -418,27 +472,22 @@ html:not(.light) #rt-atmosphere .atm-moon { opacity: 1; transform: none; }
 html:not(.light) .atm-day, html:not(.light) .atm-land-day { opacity: 0; }
 /* (the opaque day sky sits under the opaque night sky, so it switches instantly
    and only the layers above it fade — one full-screen layer fewer per frame) */
-html:not(.light) #rt-atmosphere .atm-sun { opacity: 0; transform: translateY(calc(560 * var(--s))); }
-html:not(.light) #rt-atmosphere .atm-mist { opacity: 0.24; }
 
-/* Sunset (≈1.8 s): the sun sinks behind the peaks, the dusk band swells and
-   fades, night fades in, the moon rises, then the stars. The id in each
+/* Sunset (≈1.8 s): the dusk band swells behind the peaks and fades, night fades in, the moon rises, then the stars. The id in each
    selector outranks the html.rt-theming blanket rule above. */
-html.rt-sunset #rt-atmosphere .atm-sun { transition: transform 0.75s cubic-bezier(0.5, 0, 0.75, 0.4), opacity 0.5s ease 0.45s !important; }
 html.rt-sunset #rt-atmosphere .atm-dusk::before { animation: atmBand 1.1s ease-in-out 0.1s both; }
-html.rt-sunset #rt-atmosphere :is(.atm-night, .atm-land-day, .atm-land-night, .atm-mist) { transition: opacity 0.8s ease 0.35s !important; }
+html.rt-sunset #rt-atmosphere :is(.atm-night, .atm-land-day, .atm-land-night) { transition: opacity 0.8s ease 0.35s !important; }
 html.rt-sunset #rt-atmosphere .atm-day { transition: opacity 0s linear 1.15s !important; }
 html.rt-sunset #rt-atmosphere .atm-moon { transition: transform 0.7s cubic-bezier(0.2, 0.6, 0.3, 1) 0.8s, opacity 0.5s ease 0.8s !important; }
 html.rt-sunset #rt-atmosphere .atm-stars-a { transition: opacity 0.6s ease 1s !important; }
 html.rt-sunset #rt-atmosphere .atm-stars-b { transition: opacity 0.6s ease 1.2s !important; }
-/* Sunrise: the mirror — stars out, the moon sets, the dawn band, day, the sun. */
+/* Sunrise: the mirror — stars out, the moon sets, the dawn band, day. */
 html.rt-sunrise #rt-atmosphere .atm-stars-b { transition: opacity 0.4s ease !important; }
 html.rt-sunrise #rt-atmosphere .atm-stars-a { transition: opacity 0.4s ease 0.1s !important; }
 html.rt-sunrise #rt-atmosphere .atm-moon { transition: transform 0.6s cubic-bezier(0.5, 0, 0.75, 0.4), opacity 0.4s ease 0.3s !important; }
 html.rt-sunrise #rt-atmosphere .atm-dusk::after { animation: atmBand 1.1s ease-in-out 0.2s both; }
-html.rt-sunrise #rt-atmosphere :is(.atm-night, .atm-land-day, .atm-land-night, .atm-mist) { transition: opacity 0.8s ease 0.35s !important; }
+html.rt-sunrise #rt-atmosphere :is(.atm-night, .atm-land-day, .atm-land-night) { transition: opacity 0.8s ease 0.35s !important; }
 html.rt-sunrise #rt-atmosphere .atm-day { transition: none !important; }
-html.rt-sunrise #rt-atmosphere .atm-sun { transition: transform 0.8s cubic-bezier(0.2, 0.6, 0.3, 1) 0.7s, opacity 0.4s ease 0.7s !important; }
 
 /* 404's card fades up as it lands (the app pages use the page transition below). */
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -459,8 +508,8 @@ html.rt-sunrise #rt-atmosphere .atm-sun { transition: transform 0.8s cubic-bezie
 
 /* Opaque fallback where backdrop-filter is unavailable (design.md §15) */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --glass: rgba(226, 236, 248, 0.92); --glass-nav: rgba(226, 236, 248, 0.94); --glass-side: rgba(226, 236, 248, 0.7); --glass-work: rgba(226, 236, 248, 0.95); }
-  html:not(.light) { --glass: rgba(12, 22, 42, 0.92); --glass-nav: rgba(12, 22, 42, 0.94); --glass-side: rgba(12, 22, 42, 0.7); --glass-work: rgba(12, 22, 42, 0.95); }
+  :root { --glass: rgba(226, 236, 248, 0.92); --lg-tint: rgba(236, 243, 251, 0.95); --glass-nav: rgba(226, 236, 248, 0.94); --glass-side: rgba(226, 236, 248, 0.7); --glass-work: rgba(226, 236, 248, 0.95); }
+  html:not(.light) { --glass: rgba(12, 22, 42, 0.92); --lg-tint: rgba(12, 22, 42, 0.95); --glass-nav: rgba(12, 22, 42, 0.94); --glass-side: rgba(12, 22, 42, 0.7); --glass-work: rgba(12, 22, 42, 0.95); }
 }
 
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
@@ -588,6 +637,11 @@ html:not(.light) .rt-pill-gold { color: var(--gold); }
 .rt-icon { display: inline-flex; width: 1em; height: 1em; vertical-align: -0.15em; flex: none; }
 .rt-icon svg { width: 100%; height: 100%; display: block; }
 
+@media (prefers-reduced-transparency: reduce) {
+  :root { --lg-tint: rgba(236, 243, 251, 0.95); }
+  html:not(.light) { --lg-tint: rgba(12, 22, 42, 0.95); }
+}
+
 /* ── Page transition: the sky stays, the content glides ─────────────────────
    Every page paints the same sky, sidebar and hamburger, so between pages they
    simply stay put; only the page's content wrapper (rt-page: .main-wrap, the
@@ -600,8 +654,12 @@ html:not(.light) .rt-pill-gold { color: var(--gold); }
    their own boxes, one fading out, the other rising in. Elsewhere js/sidebar.js plays
    the same two keyframes on the live wrapper (html.rt-leaving before it
    navigates, html.rt-arriving — set by each page's <head> boot script — as the
-   next page lands). Reduced motion: neither runs; navigation is instant. */
-:is(.main-wrap, .curr-wrap, body > #app) { view-transition-name: rt-page; }
+   next page lands). Reduced motion: neither runs; navigation is instant.
+   A view-transition-name at rest makes the wrapper a backdrop root, which leaves
+   its cards no sky to blur, so the name exists only while navigating: each page's
+   <head> boot script adds html.rt-vt at pagereveal and drops it when the
+   transition has finished. */
+html.rt-vt :is(.main-wrap, .curr-wrap, body > #app) { view-transition-name: rt-page; }
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 }
@@ -627,7 +685,6 @@ html.rt-arriving :is(.main-wrap, .curr-wrap, body > #app) { animation: rtArrive 
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  #rt-atmosphere .atm-mist { animation: none; }
 }
 
 /* ── Skip to Content ─────────────────────────────────────────────────────── */

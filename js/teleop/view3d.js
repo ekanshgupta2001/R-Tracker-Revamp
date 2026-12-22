@@ -10,7 +10,9 @@
 // lights, fog and background through bind(). The renderer writes sRGB: material and
 // light colours are converted to linear, while the background (a clear colour) and
 // the fog (mixed in after the sRGB encode in r128's shaders) take the token's sRGB
-// value as it is, so the background matches the page's --bg exactly.
+// value as it is, so the background matches the page's --bg exactly. The floor is the
+// bare foam tiles, painted into a canvas texture from the --sim-tile* tokens; metal and
+// clear parts reflect a small grey environment map built at start-up.
 //
 // Cameras: orbit (drag to look around), chase (behind the robot) and driver
 // station (behind the south wall, on the alliance's side). C cycles them and V
@@ -32,8 +34,11 @@
   var FM = window.RTFieldModels;
   var FT = 12;
   var CAM_MODES = ['orbit', 'chase', 'driver'];
-  var ORBIT_HOME = { position: { x: 130, y: 90, z: 0 }, target: { x: 0, y: 0, z: 0 }, fov: 65 };
-  var LIGHT = { ambient: 0.28, hemi: 0.34, key: 0.62 };
+  // Orbit starts behind the red alliance wall (south), where red's drivers stand, high enough
+  // to show the whole field; "up the stick" is then up the screen.
+  var ORBIT_HOME = { position: { x: 0, y: 140, z: 195 }, target: { x: 0, y: 10, z: 0 }, fov: 48 };
+  var LIGHT = { ambient: 0.04, hemi: 0.3, key: 0.7 };   // the environment map gives the rest
+  var FLOOR_PX = 2048;                                  // the painted tile floor's texture
   var KEY_LIGHT_AT = [70, 160, 95];
   var SETTLE = { enter: 30, resize: 10 };
   var MSG = {
@@ -48,7 +53,8 @@
   var unavailableMsg = '';
   var contextLost = false;
   var scene = null, camera = null, renderer = null, controls = null, palette = null, fog = null;
-  var lights = {}, fieldGroup = null, fieldMat = null, obstacles = [];
+  var lights = {}, fieldGroup = null, envTarget = null, obstacles = [];
+  var floorCanvas = null, floorTex = null, floorColours = '';
   var robotRoot = null, robotModel = null, stlMesh = null, stlBaseSize = 18;
   var overlay = null, overlayKey = '';
   var viewMode = '2d', camMode = 'orbit', orbitSaved = null, lastTarget = null;
@@ -92,6 +98,7 @@
     if (!palette) return;
     palette.update(paletteColours());
     bindings.forEach(applyBinding);
+    if (viewMode === '3d') paintFloor();   // otherwise show3D() repaints it when it is next seen
   }
   window.addEventListener('rt-themechange', applyTheme);
 
@@ -184,6 +191,10 @@
       try { if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement); renderer.dispose(); } catch (e) { /* already gone */ }
     }
     if (controls && controls.dispose) controls.dispose();
+    if (envTarget) { envTarget.dispose(); envTarget = null; }
+    if (floorTex) floorTex.dispose();
+    floorCanvas = floorTex = null;
+    floorColours = '';
     renderer = scene = camera = controls = palette = null;
     robotModel = stlMesh = overlay = null;
     bindings = [];
@@ -206,12 +217,14 @@
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color();
-    fog = new THREE.Fog(new THREE.Color(), 520, 1400);
+    fog = new THREE.Fog(new THREE.Color(), 460, 1200);
     scene.fog = fog;
     bind('--bg', function (c) { asIs(scene.background, c); asIs(fog.color, c); });
 
     camera = new THREE.PerspectiveCamera(ORBIT_HOME.fov, 1, 1, 3000);
     palette = FM.makePalette(THREE, paletteColours());
+
+    buildEnvironment();
 
     // lights
     lights.ambient = new THREE.AmbientLight(new THREE.Color(), LIGHT.ambient);
@@ -220,10 +233,10 @@
     lights.key.position.set(KEY_LIGHT_AT[0], KEY_LIGHT_AT[1], KEY_LIGHT_AT[2]);
     lights.key.castShadow = true;
     var sc = lights.key.shadow.camera;
-    sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 60; sc.far = 420;
-    lights.key.shadow.mapSize.set(1024, 1024);
+    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 40; sc.far = 420;
+    lights.key.shadow.mapSize.set(2048, 2048);
     lights.key.shadow.bias = -0.0005;
-    lights.key.shadow.normalBias = 0.12;
+    lights.key.shadow.normalBias = 0.1;
     lights.key.shadow.radius = 2;
     scene.add(lights.ambient, lights.hemi, lights.key);
     bind(FM.LIGHT_TOKENS.ambient, function (c) { toLinear(lights.ambient.color, c); });
@@ -252,33 +265,70 @@
     loadSavedSTL();
   }
 
-  // The tiles (the field picture as a texture), the perimeter and the field elements.
+  // What the metal and clear parts reflect: a plain room with light panels, rendered once
+  // into a small environment map. Grey levels only, so it carries no colour of its own.
+  function buildEnvironment() {
+    var room = new THREE.Scene(), geo = new THREE.BoxGeometry(1, 1, 1), used = [];
+    function slab(level, x, y, z, sx, sy, sz) {
+      var m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      m.color.setScalar(level);
+      used.push(m);
+      var b = new THREE.Mesh(geo, m);
+      b.position.set(x, y, z);
+      b.scale.set(sx, sy, sz);
+      room.add(b);
+    }
+    slab(0.24, 0, 0, 0, 40, 24, 40);                                              // the room
+    slab(0.12, 0, -10, 0, 38, 1, 38);                                             // its floor
+    [-9, 0, 9].forEach(function (x) { slab(3, x, 11, 0, 3, 0.4, 26); });          // ceiling lights
+    slab(1.5, -19, 3, 4, 0.4, 9, 14);                                             // a window
+    slab(0.9, 8, 2, 19, 16, 8, 0.4);
+    var pm = new THREE.PMREMGenerator(renderer);
+    if (envTarget) envTarget.dispose();
+    envTarget = pm.fromScene(room, 0.03);
+    scene.environment = envTarget.texture;
+    pm.dispose();
+    geo.dispose();
+    used.forEach(function (m) { m.dispose(); });
+  }
+
+  // The foam tiles, painted from the --sim-tile* tokens; repainted only when they change.
+  function paintFloor() {
+    if (!floorTex) return;
+    var css = getComputedStyle(document.documentElement);
+    var c = { tile: css.getPropertyValue('--sim-tile').trim(), seam: css.getPropertyValue('--sim-tile-seam').trim(), light: css.getPropertyValue('--sim-tile-light').trim() };
+    var key = [c.tile, c.seam, c.light].join('|');
+    if (key === floorColours) return;
+    floorColours = key;
+    FM.paintTiles(floorCanvas.getContext('2d'), FLOOR_PX, c);
+    floorTex.needsUpdate = true;
+  }
+
+  // The tiles, tape and staged balls, the perimeter, the field elements and the floor around.
   function buildField() {
     fieldGroup = new THREE.Group();
     fieldGroup.name = 'field';
-    fieldMat = palette.material('field');
-    var plane = new THREE.Mesh(new THREE.PlaneGeometry(FM.FIELD_IN, FM.FIELD_IN), fieldMat);
-    plane.rotation.x = -Math.PI / 2;
-    plane.receiveShadow = true;
-    plane.name = 'tiles';
-    fieldGroup.add(plane);
-    function attach() {
-      var tex = new THREE.Texture(fieldImg);
-      tex.encoding = THREE.sRGBEncoding;
-      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      tex.needsUpdate = true;
-      fieldMat.map = tex;
-      fieldMat.needsUpdate = true;
+    function flat(name, geometry, role, y) {
+      var m = new THREE.Mesh(geometry, palette.material(role));
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = y;
+      m.receiveShadow = true;
+      m.name = name;
+      fieldGroup.add(m);
     }
-    // fieldImg is field.js's Image of assets/biobuzz.webp (a top-level const, visible by name)
-    if (typeof fieldImg !== 'undefined') {
-      if (fieldImg.complete && fieldImg.naturalWidth > 0) attach();
-      else fieldImg.addEventListener('load', attach, { once: true });
-    }
-    fieldGroup.add(FM.buildPerimeter(THREE, palette));
+    floorCanvas = document.createElement('canvas');
+    floorCanvas.width = floorCanvas.height = FLOOR_PX;
+    floorTex = new THREE.Texture(floorCanvas);
+    floorTex.encoding = THREE.sRGBEncoding;
+    floorTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    palette.material('field').map = floorTex;
+    paintFloor();
+    flat('tiles', new THREE.PlaneGeometry(FM.FIELD_IN, FM.FIELD_IN), 'field', 0);
+    flat('ground', new THREE.CircleGeometry(1400, 48), 'ground', -FM.TILE.thick);
+    fieldGroup.add(FM.buildPerimeter(THREE, palette), FM.buildMarkings(THREE, palette));
     if (typeof COLLISION_ZONES !== 'undefined') {
       COLLISION_ZONES.forEach(function (z) { fieldGroup.add(FM.buildElement(THREE, palette, z)); });
-      obstacles = COLLISION_ZONES.map(FM.zoneBox);   // the chase camera rises over these
+      obstacles = COLLISION_ZONES.map(FM.cameraBox);   // the chase camera rises over these, or passes under
     }
     scene.add(fieldGroup);
   }
@@ -509,6 +559,7 @@
     }
     viewMode = '3d';
     window.view3dMode = '3d';
+    paintFloor();
     resize3D();
     renderer.domElement.style.display = 'block';
     chaseState = driverState = null;
@@ -556,8 +607,10 @@
   }
   function onContextRestored() {
     contextLost = false;
-    // three re-creates its GL state on restore; textures re-upload on the next draw
-    if (fieldMat && fieldMat.map) fieldMat.map.needsUpdate = true;
+    // three re-creates its GL state on restore; textures re-upload on the next draw, but the
+    // environment map only ever lived on the graphics card, so it is rendered again
+    if (floorTex) floorTex.needsUpdate = true;
+    if (state === 'ready') buildEnvironment();
     if (lights.key && lights.key.shadow.map) { lights.key.shadow.map.dispose(); lights.key.shadow.map = null; }
     if (state === 'ready') setButtonDisabled(null);
     showStatus(MSG.back, 5000);
@@ -718,8 +771,8 @@
       out.wheelAngles = { fl: wheelAngles.fl, fr: wheelAngles.fr, bl: wheelAngles.bl, br: wheelAngles.br };
       out.colours = {
         background: hexOf(scene.background, false), fog: hexOf(fog.color, false),
-        chassis: mat('chassis'), hiveCellRed: mat('hiveCellRed'), hiveCellBlue: mat('hiveCellBlue'),
-        flower: mat('flower'), wall: mat('wall'), path: mat('path'),
+        frame: mat('frame'), hiveCellRed: mat('hiveCellRed'), hiveCellBlue: mat('hiveCellBlue'),
+        flower: mat('flower'), wall: mat('wall'), ground: mat('ground'), floor: floorColours, path: mat('path'),
         bumper: robotModel && robotModel.bumper ? hexOf(robotModel.bumper.children.length ? robotModel.bumper.children[0].material.color : robotModel.bumper.material.color, true) : null,
         keyLight: hexOf(lights.key.color, true), skyLight: hexOf(lights.hemi.color, true)
       };

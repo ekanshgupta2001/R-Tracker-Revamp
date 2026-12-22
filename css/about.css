@@ -31,7 +31,7 @@
   text-shadow: var(--on-sky-shadow);
 }
 
-.about-header h1 span { color: #c9526f; }
+.about-header h1 span { color: var(--accent-on-sky); }
 
 .about-header p {
   font-size: 15px;
@@ -100,3 +100,6 @@
   .content     { padding: 24px 12px 32px; }
   .about-block { padding: 20px 18px; }
 }
+
+/* the footer sits on the lake, dark in both themes */
+.page-footer { color: var(--text-on-sky-2); text-shadow: var(--on-sky-shadow); }

@@ -5,14 +5,14 @@
 // filters, and an SVG filter chain is re-run on every repaint that touches it.
 // There is no cached layer for it — will-change, contain:paint and layer
 // promotion all fail to avoid the work — so anything moving over a live SVG
-// sky (the theme sunset, the drifting mist) dropped the homepage to ~20–60fps
+// sky (the theme sunset) dropped the homepage to ~20–60fps
 // with 42ms hitches. As rasters the same page holds 120fps. See css/global.css.
 //
 //   node tools/bake-sky.mjs [quality 0-1, default 0.9] [layer …]
 //   node tools/bake-sky.mjs --svg <dir>     also write each layer's SVG there (to inspect)
 //   node tools/bake-sky.mjs --out <dir> --scale 4 day-land   quick preview (¼ size) into <dir>
 //
-// The mountain layers read the real terrain in tools/dem/ (node tools/fetch-dem.mjs).
+// The older mountain layers (day-land, night-land) read the real terrain in tools/dem/ (node tools/fetch-dem.mjs).
 //
 // Chromium does the WebP encoding (the machine has no cwebp/Pillow);
 // transparent layers keep their alpha. Nothing here runs at build or request
@@ -33,7 +33,9 @@ const outDir = flag('--out');
 const scale = Number(flag('--scale') || 1);
 const clip = flag('--clip');                               // preview: x0,y0,x1,y1 pixels of the mountain render
 const QUALITY = args.length && !isNaN(Number(args[0])) ? Number(args.shift()) : 0.9;
-const only = args.length ? args : Object.keys(LAYERS);
+// The pages use only these from here; the Mount Rundle layers (assets/sky/rundle-*.webp) are
+// finished renders from outside this repo. The older layers still bake when named.
+const only = args.length ? args : ['night-sky', 'stars-a', 'stars-b'];
 
 const OUT = outDir ? path.resolve(outDir) : OUT_DIR;
 fs.mkdirSync(OUT, { recursive: true });

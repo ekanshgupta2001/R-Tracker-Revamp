@@ -157,8 +157,7 @@ html:not(.light) .nav-item.active { background: rgba(255, 255, 255, 0.08); box-s
 /* ── Progress: Export / Import ───────────────────────────────────────────── */
 .sidebar-progress { padding: 12px 14px 8px; border-top: 1px solid var(--divider); }
 .sb-progress-status { font-size: 10.5px; font-weight: 500; color: var(--text-muted); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sb-progress-status.dirty { color: #a8651a; }
-html:not(.light) .sb-progress-status.dirty { color: var(--gold); }
+.sb-progress-status.dirty { color: var(--unsaved-text); }
 .sb-progress-row { display: flex; gap: 6px; }
 .sb-progress-btn {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;

@@ -39,37 +39,20 @@
     }
     tl.from('.home-greeting p', { y: 12, opacity: 0, duration: 0.7 }, 0.35);
 
-    // 3. the welcome card and the hero rise in
+    // 3. the first-run bar, then the two cards rise in with their contents
     var fr = document.getElementById('rt-first-run');
     if (fr && !fr.hidden) tl.from(fr, { y: 22, opacity: 0, duration: 0.8 }, 0.3);
     tl.from('#home-hero-teleop', { y: 26, opacity: 0, duration: 0.9 }, 0.4)
-      .from('#home-hero-teleop .hero-main > *', { y: 12, opacity: 0, duration: 0.6, stagger: 0.06 }, 0.55)
-      .from('#hero-field', { scale: 0.94, opacity: 0, duration: 0.8 }, 0.6);
+      .from('#home-hero-teleop .card-body > *', { y: 12, opacity: 0, duration: 0.6, stagger: 0.06 }, 0.55)
+      .from('#hero-field', { scale: 0.94, opacity: 0, duration: 0.8 }, 0.6)
+      .from('#home-curriculum', { y: 24, opacity: 0, duration: 0.8 }, 0.55);
 
-    // 4. the progress bar fills and the count runs up to its value
-    var fill = document.getElementById('hero-bar-fill'), prog = document.getElementById('hero-progress');
-    if (fill) tl.from(fill, { width: 0, duration: 1.0, ease: 'power2.out' }, 0.8);
-    if (prog) {
-      var m = /^(\d+) \/ (\d+)$/.exec(prog.textContent);
-      if (m && +m[1] > 0) {
-        var c = { v: 0 }, total = m[2];
-        tl.to(c, { v: +m[1], duration: 1.0, ease: 'power2.out', snap: { v: 1 },
-          onUpdate: function () { prog.textContent = c.v + ' / ' + total; } }, 0.8);
-      }
-    }
-    tl.from('.hero-stat', { x: 14, opacity: 0, duration: 0.6, stagger: 0.08 }, 0.7);
+    // 4. the finished phases fill left to right
+    var phases = q('#home-phases .is-done');
+    if (phases.length) tl.from(phases, { scaleX: 0, transformOrigin: 'left center', duration: 0.45, stagger: 0.09 }, 0.85);
 
-    // 5. the curriculum: the sheet, then the finished steps light up left to right,
-    //    then the current ring pulses once
-    tl.from('#home-curriculum', { y: 24, opacity: 0, duration: 0.8 }, 0.55);
-    var doneDots = q('#home-stepper .step-done .step-dot');
-    if (doneDots.length) tl.from(doneDots, { scale: 0, duration: 0.45, stagger: 0.09, ease: 'back.out(2)' }, 0.85);
-    var cur = document.querySelector('#home-stepper .step-current .step-dot');
-    if (cur) tl.fromTo(cur, { scale: 1 }, { scale: 1.3, duration: 0.25, yoyo: true, repeat: 1, ease: 'power1.inOut' }, 0.95 + doneDots.length * 0.09);
-
-    // 6. the tools
-    tl.from('.home-tools-title', { y: 10, opacity: 0, duration: 0.6 }, 0.7)
-      .from('.tool-card', { y: 22, opacity: 0, duration: 0.7, stagger: 0.08 }, 0.75);
+    // 5. the tools
+    tl.from('.home-tool', { y: 22, opacity: 0, duration: 0.7, stagger: 0.08 }, 0.75);
 
     // everything is in its from-state now: reveal the page
     html.classList.remove('rt-intro');

@@ -128,7 +128,7 @@ query string and no body.
 
 ```
 R-Tracker/
-├── index.html                  # Home: top bar (Import, day/night), greeting, TeleOp hero (next level + real route), curriculum stepper, tools
+├── index.html                  # Home: top bar (Import, day/night), greeting or first-visit welcome, TeleOp card (next level + real route), curriculum card, tool panes
 ├── pages/
 │   ├── teleop.html             # TeleOp driver practice (2D canvas + Three.js 3D view)
 │   ├── curriculum.html         # Programming curriculum (phases, quiz, deliverables)
@@ -157,7 +157,7 @@ R-Tracker/
 ├── css/                        # global, fonts, sidebar, home, teleop, curriculum, pathplanner, strategy, report, about
 ├── vendor/three/               # three.min.js, STLLoader.js, OrbitControls.js (r128) + README with hashes
 ├── assets/                     # biobuzz.webp field image (2026–27), sky/ (baked sky layers), fonts/, favicon.svg
-├── tools/sky-art.mjs           # source of every sky layer: SVG (sky, stars, mist) + renderRange() (ray-marched real terrain, lakes, volumetric clouds; canvas)
+├── tools/sky-art.mjs           # source of the night sky and stars (and the unused older range): SVG (sky, stars, mist) + renderRange() (ray-marched real terrain, lakes, volumetric clouds; canvas)
 ├── tools/fetch-dem.mjs         # DEV-ONLY: downloads the elevation tiles into tools/dem/ (git-ignored PNGs; README there has source + attribution)
 ├── tools/bake-sky.mjs          # bakes tools/sky-art.mjs into assets/sky/*.webp (dev only, never at runtime)
 ├── tools/grader-diagnose.mjs    # DEV-ONLY: per-sample theory-grader diagnostics over the fixtures (overlap, density, negation, agreement)
@@ -189,35 +189,27 @@ R-Tracker/
 - DOM manipulation via `document.createElement()` and `innerHTML`.
 
 ### CSS
-- **"Summit Atmosphere" (every page).** A summit sky over a real alpine scene: the Bernese Alps
-  (Eiger, Mönch, Jungfrau) seen from above the Niederhorn across Lake Thun — late-afternoon light by
-  day, moonlit by night. Rendered from real elevation data (Terrain Tiles on AWS Open Data,
-  `tools/fetch-dem.mjs` → `tools/dem/`, attribution on the About page) by `renderRange()` in
-  `tools/sky-art.mjs` (the sky itself is `renderSky()`: a graded analytic sky with the sun/moon glow at
-  their CSS positions and soft cirrus): per-pixel ray marching with Earth curvature over zoom-12 + zoom-13 tiles; a
-  gentle droplet-erosion pass whose **drainage map** places glaciers (with crevasses), snow couloirs
-  and wind-scoured ridges; scree fans at slope breaks; a forest belt and meadows; the lakes as real
-  water with traced reflections; **volumetric clouds** (valley fog banks, orographic cumulus on the
-  massif's flanks, mid-distance cumulus, distant towers and a broken altocumulus deck high in the sky;
-  they cast shadows on the terrain; two jittered samples per pixel) instead of a cloud floor;
-  valley height-fog plus aerial perspective; soft shadows, AO, filmic tone, bloom and fine grain;
-  2×2 supersampling. ~2.3 min per land layer in the bake (`--scale`, `--clip`, `--out` make quick
-  previews), never at runtime. Summits sit at ≈ board y 300; sun and moon at board (1375, 115), right of Home's content column — painted by `#rt-atmosphere` in `css/global.css` at `z-index: -1` (every
-  page has `<div id="rt-atmosphere" aria-hidden="true">` with the same eleven `<i class="atm …">` layers
-  right after `#rt-overlay`) — sits behind liquid-glass surfaces. The layers are baked WebP rasters
-  (`assets/sky/`, from `tools/sky-art.mjs` via `node tools/bake-sky.mjs 0.8`, ~1.3 MB total) plus a CSS sun and moon placed in
-  art-board coordinates (`--s` = the `cover` scale); only their `opacity`/`transform` ever animate — never
-  a live SVG filter. Only the showing theme's rasters load; `sidebar.js` adds `rt-sky-both` when the page
-  is idle. `toggleTheme()` adds `rt-sunset` / `rt-sunrise` for ~1.9 s (sun sinks behind the ridge, dusk
-  band, night fades in, moon rises, stars; sunrise mirrors it; the glass follows 0.45 s in over 0.5 s);
-  under reduced motion it only crossfades. The mist drifts (`steps()`, ≈ 1 px/s, so glass re-blurs once
-  a second) on Home, About and 404 only — every other page sets `data-drift="off"` (TeleOp must never
-  compete for frames). Text on the cloud sea uses `--text-on-cloud` / `--on-cloud-shadow`. Home's
+- **"Summit Atmosphere" (every page).** Mount Rundle over Vermilion Lakes, Banff, by day and by moonlight:
+  a finished path-traced render of the real mountain (Copernicus GLO-30 terrain; forest, rock and snow
+  placed from Sentinel-2; required attribution on the About page). Its source is not in this repo; the
+  files are `assets/sky/rundle-{day-sky,day-land,night-land}.webp`. `night-sky` and `stars-a/b` come from
+  `tools/sky-art.mjs` via `node tools/bake-sky.mjs` (the older Bernese Alps layers there still bake when
+  named, but no page uses them). `#rt-atmosphere` in `css/global.css` paints it at `z-index: -1` (every page has
+  `<div id="rt-atmosphere" aria-hidden="true">` with the same nine `<i class="atm …">` layers) behind
+  liquid-glass surfaces. The day sun is baked in, out of frame on the right; the moon is CSS at board
+  (1375, 115) (`--s` = the `cover` scale). Only `opacity`/`transform` of the layers ever animate and nothing
+  moves at rest. Only the showing theme's rasters load; `sidebar.js` adds `rt-sky-both` when the page
+  is idle. `toggleTheme()` adds `rt-sunset` / `rt-sunrise` for ~1.9 s (dusk band behind the ridge, night
+  fades in, moon rises, stars; sunrise mirrors it; the glass follows 0.45 s in over 0.5 s); under reduced
+  motion it only crossfades. Forest and lake are dark, so day glass is dense (≈ 0.80) and any text placed
+  directly on the scene is light in both themes. Home is a left column of two `--lg-*` liquid-glass cards
+  (next level, current phase) with three tool panes beside the second; Mount Rundle keeps the right side.
+  The menu button reads "Menu" there. Home's
   "Continue Level N" links to `pages/teleop.html#level-N` (a hash, never sent); TeleOp opens that level if
   it is unlocked and clears the hash (`js/teleop/ui.js`). Home sizes everything from one fluid unit,
   `--u: clamp(12px, min(1.17vw, 1.86vh), 23px)` on `.home-content` (phones: `clamp(13px, 3.9vw, 16px)`),
   so the whole page fits the window from 1280×720 up (a test checks it); small text floors at 12 px.
-  The first-run (welcome) card sits beside the greeting in `.home-intro` and stacks under it ≤ 1100 px. Gold `#e8b04b` is the action accent (`--gold`: primary buttons, active nav/tabs/tools,
+  On a first visit the greeting is a welcome with the slim first-run bar under it (and no Import button). Gold `#e8b04b` is the action accent (`--gold`: primary buttons, active nav/tabs/tools,
   progress); burgundy `#800020` stays as the logo mark and as alpenglow in the horizon haze. Tokens live
   in `css/global.css`: surfaces `--glass` / `--glass-nav` / `--glass-tool` (three blurred levels) and
   `--glass-inset` (the flat fill for rows and cards nested inside a blurred surface), `--glass-work` (the
@@ -228,7 +220,7 @@ R-Tracker/
   in `tests/responsive.spec.js` checks it), and `--text-on-sky` + `--on-sky-shadow` for anything placed directly on the sky; accent
   text `--gold-text` / `--burgundy-text` (darkened on light glass); status `--good` / `--warn` / `--bad` /
   `--info` with `-soft` fills; `--medal-*`; `--chart-*`; `--sim-*` (every colour of the TeleOp 3D view: lights,
-  walls, HIVE, FLOWERS, robot, alliance bumpers, level overlay; `--sim-ghost-pb` is the personal-best ghost in
+  tiles, tape, walls, HIVE, FLOWERS, robot, alliance number plates, level overlay; `--sim-ghost-pb` is the personal-best ghost in
   2D and 3D, `--sim-split-ahead` / `--sim-split-behind` the split chip on the level HUD — the same light values in
   both themes because the HUD chips are dark in both); `--code-bg` / `--code-text` (code surfaces are
   navy in both themes). Primitives: `.rt-glass*`, `.rt-sheet`, `.rt-button-primary|secondary|ghost`,
@@ -253,7 +245,8 @@ R-Tracker/
   canvas pages re-measure on it. `tests/responsive.spec.js` checks every page at 360×740, 390×844,
   844×390, 768×1024, 1024×768 and 1280×720.
 - **Page transition: the sky stays, the content glides.** No overlay. Each page's content wrapper
-  (`.main-wrap`, `.curr-wrap`, TeleOp's `#app`) is `view-transition-name: rt-page`; with cross-document
+  (`.main-wrap`, `.curr-wrap`, TeleOp's `#app`) is `view-transition-name: rt-page` only while navigating (`html.rt-vt`, set at `pagereveal` by the head
+  boot script; at rest the name would leave the cards no sky to blur); with cross-document
   View Transitions (`@view-transition { navigation: auto }`, Chrome/Edge 126+, Safari 18.2+) the root
   (sky, sidebar, topbar) swaps instantly and only the content animates — the leaving wrapper is renamed
   `rt-page-out` at `pageswap` (`js/sidebar.js`) and fades out lifting 6 px (180 ms), the new one rises
@@ -303,7 +296,7 @@ R-Tracker/
   30 → the older history (`tests/store-quota.test.js`). **Practice never feeds the rating:** drill and daily
   results live only in their own collections, never in `driver.runs`, `driver.levels`, `completedLevels`,
   stars, unlocks or `stats.overallRating` (`tests/practice-isolation.test.js`).
-- `meta.teleopAlliance` (`'red'` | `'blue'`, default red): the TeleOp 3D view's bumper colour and
+- `meta.teleopAlliance` (`'red'` | `'blue'`, default red): the TeleOp 3D view's number-plate colour and
   driver-station side, written with `RTStore.update(fn, { silent: true })` (not an unsaved change). A meta
   UI flag, like `firstRunDismissed`: no schema bump; `fillDefaults` supplies it and `validateImport`
   resets anything else to red with a warning.
@@ -426,10 +419,14 @@ R-Tracker/
   2026-11-29 is `docs/curriculum-audit-2026-11.md`.
 
 ### TeleOp
-- 2D canvas: 144x144 inch FTC field (BIOBUZZ 2026–27). The HIVE frame and the four FLOWERS are
+- 2D canvas: 144x144 inch FTC field (BIOBUZZ 2026–27). The four FLOWERS and the HIVE's bars are
   solid in both modes (`COLLISION_ZONES` in `js/teleop/robot.js`); hitting one at speed counts as a
-  collision like a wall. 3D view: Three.js, replaces the 2D canvas in-place (same parent container); see
-  the 3D bullet below.
+  collision like a wall. The robot drives UNDER the HIVE, in from the east or west: `solids` on its zone
+  (two foot bars, four leaning legs as stepped boxes; checked against the mesh) is what `drive.js` hits, while
+  the full footprint stays the rule level paths, daily transforms and par tools keep clear of. The reaction
+  drill's reference route may go under it (`hiveBoxes`). 3D view: Three.js, the view the page opens in
+  (`setViewMode('3d')` in `ui.js`; 2D without WebGL, the choice is not remembered), replaces the 2D canvas
+  in-place (same parent container); see the 3D bullet below.
   Input: Gamepad API + keyboard (WASD + arrows), listeners on `document`, and on touch screens two
   on-screen sticks (`js/teleop/touch.js`: left = drive/strafe, right = turn; shown by `html.rt-touch`,
   hidden while a gamepad is connected) that write `touchInp`, which `updateBot()` reads between the
@@ -504,28 +501,38 @@ R-Tracker/
   `inp`, `cfg`, `lvl` or physics. Inches, +x east, +y up, +z south (`x = bot.x·12`, `z = −bot.y·12`,
   `rotation.y = −hdg·π/180`). `field-models.js` is DOM-free: specs (`robotSpec`, `elementSpec(zone)`,
   `perimeterSpec`, `levelOverlaySpec`), builders that take `THREE` and a palette (`buildRobot`,
-  `buildElement`, `buildPerimeter`, `buildLevelOverlay`), and pure helpers (`wheelSpeeds` — the inverse
+  `buildElement`, `buildMarkings`, `buildPerimeter`, `buildLevelOverlay`), and pure helpers (`wheelSpeeds` — the inverse
   of drive.js's mecanum kinematics, `wheelStep` — capped so wheels never strobe, `chasePose`,
-  `driverStationPose`, `parseCssColor`, `parseSTL`, `PerfLadder`). The HIVE and FLOWERS are opaque
-  shapes built only from the numbers in `COLLISION_ZONES` and what `assets/biobuzz.webp` shows; each
-  element's box equals its zone (a unit test, ±0.5 in), so no `InstancedMesh` in field elements. Robot:
-  18 × 18 × 14 in (x/z follow `cfg.robotSz`), aluminium channel, Control Hub, battery, two slim uprights
-  on the back edge (they never stand in the chase view ahead; a unit test checks the sight lines), an
-  alliance-colour front bumper, four 96 mm mecanum wheels whose 40 rollers are one `InstancedMesh`
+  `driverStationPose`, `parseCssColor`, `parseSTL`, `PerfLadder`). Shapes come from Ekansh's
+  own model page (2026-12-21; dimensions from the BIOBUZZ manual §9 figures and the field setup guide,
+  noted in the file). `makeKit()` merges everything of one colour role into one mesh, so an element is
+  5–20 meshes; no `InstancedMesh` in field elements. `buildElement`: the HIVE (A-frame, block-letter sign
+  that is not the game's artwork, two hives tipped ±30°, clear skins, real 36h11 tag bits, staged NECTAR)
+  and the FLOWERS (rings, stems, backstop, four POLLEN). Below robot height each stays inside its
+  `COLLISION_ZONES` box (a unit test); the HIVE's cells overhang it by 5 in at 20+ in up, so the chase
+  camera's obstacles are `cameraBox(zone)`, not `zoneBox` (`under`: it follows the robot below the cells). `buildMarkings`: loading zones, gardens, alliance
+  areas, staged balls and trays, where the field image has them; balls are scenery and never collide.
+  The floor is bare foam tiles, painted by `paintTiles` into a 2048 px canvas from `--sim-tile*`
+  (repainted on a theme change, or when 3D is next shown), tinted by `--sim-field` so the white level path
+  stays readable; the field image is 2D only. Robot: Team 25702's own, from its CAD: 18 × 16.5 × 13.6 in, scaled
+  with `cfg.robotSz`; trussed drive pods, intake, kicker wheels, launcher (the only tall part; a unit test
+  checks the chase view's sight lines over it); the number plates on its sides carry the alliance colour
+  (`model.bumper`). Four 96 mm mecanum wheels whose 40 rollers are one `InstancedMesh`
   (a unit test checks from the mesh that drive.js's forward / strafe / turn patterns move the robot
-  that way; top rollers form an X). Walls 12 in, clear polycarbonate between aluminium rails, corner
-  posts. Every colour is a `--sim-*` token read by `tokenColor()` and re-applied on `rt-themechange`
+  that way; top rollers form an X). Walls 12 in, clear polycarbonate between black rails, corner
+  posts. `buildEnvironment()` (view3d.js) renders a small grey room into `scene.environment` for the metal;
+  it lives only on the GPU, so it is rebuilt after a lost context. Every colour is a `--sim-*` token read by `tokenColor()` and re-applied on `rt-themechange`
   (materials via the palette, lights / fog / background via `bind()`); no hex in either file (a test
   checks). Output is sRGB (`renderer.outputEncoding`, field texture `encoding`): material and light
   colours are converted to linear, background and fog take the token as is (r128 clears without
-  encoding and fogs after the encode), so the background is exactly `--bg`. Cameras: orbit, chase
+  encoding and fogs after the encode), so the background is exactly `--bg`. Cameras: orbit (the default; starts behind the red wall, south, whole field in frame), chase
   (52 in back, 40 in up, looking 40 in ahead: the whole robot, the next checkpoint and two tiles ahead
-  in frame; by a wall it stands outside the field and looks over it; over the HIVE it rises clear),
+  in frame; by a wall it stands outside the field and looks over it; it passes under the HIVE and rises over a FLOWER),
   driver station (both alliances behind the SOUTH wall — field-centric stays "up is up" — red west,
   blue east, `DRIVER_STATIONS`); **C** cycles them and **V** switches 2D / 3D (never with Ctrl/Cmd/Alt
   or in a form field); the camera buttons (`#cam-toggle`) show only in 3D. Detail: `PerfLadder` over
   rAF-interval p90 windows (stalls > 100 ms ignored, settles after entering 3D / resizes / tier changes)
-  steps tier 0 (pixel ratio ≤ 2, PCF soft shadows 1024) → 1 (ratio 1) → 2 (basic shadows 512, shaders
+  steps tier 0 (pixel ratio ≤ 2, PCF soft shadows 2048) → 1 (ratio 1, map 1024) → 2 (basic shadows 512, shaders
   recompiled, map disposed) → 3 (no shadows, plain wheels) → 4 (ratio 0.75). Every step down is a
   trial: unless the next windows are ≥ 10% faster it tries the next tier against the same baseline,
   and if none helps it goes back and never steps below that tier again, so it never settles on a tier

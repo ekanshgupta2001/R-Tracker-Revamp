@@ -50,7 +50,8 @@ const DRILLS = {
   },
 };
 const DRILL_ORDER = ['precision-park', 'heading-hold', 'reaction'];
-// The HIVE frame grown by a robot half-width and a little air: shortest routes go round it.
+// The HIVE's side frames grown by a robot half-width and a little air: shortest routes go
+// round them or between them, under the HIVE.
 const DRILL_HIVE_MARGIN = 0.1;
 
 // ── Pure helpers (unit-tested) ─────────────────────────────────────────────
@@ -86,11 +87,18 @@ function rawFieldDir(lx, ly, hdgDeg, mode, train) {
   return { x: fwd * s + str * c, y: fwd * c - str * s };
 }
 
-// The HIVE (COLLISION_ZONES[0]) as a box grown by half a robot and a margin.
-function hiveBox(zones, halfRobot) {
+// The HIVE's two side frames (its solids north and south of the centre) as boxes grown by
+// half a robot and a margin. The way between them is open.
+function hiveBoxes(zones, halfRobot) {
   const z = zones.find(q => /HIVE/.test(q.name)) || zones[0];
   const g = halfRobot + DRILL_HIVE_MARGIN;
-  return { x0: z.x - z.w / 2 - g, x1: z.x + z.w / 2 + g, y0: z.y - z.h / 2 - g, y1: z.y + z.h / 2 + g };
+  return [1, -1].map(side => {
+    const own = (z.solids || [z]).filter(b => b.y * side > 0 || !z.solids);
+    return {
+      x0: Math.min(...own.map(b => b.x - b.w / 2)) - g, x1: Math.max(...own.map(b => b.x + b.w / 2)) + g,
+      y0: Math.min(...own.map(b => b.y - b.h / 2)) - g, y1: Math.max(...own.map(b => b.y + b.h / 2)) + g
+    };
+  });
 }
 
 // True when the segment a→b passes through the box's interior (touching its edge is fine).
@@ -109,27 +117,35 @@ function segHitsBox(a, b, bx) {
   return t1 - t0 > 1e-9;
 }
 
-// The shortest route from a to b that keeps out of the box: straight, or round one or two
-// of its corners. Returns the list of points (a … b).
-function routeAround(a, b, bx) {
-  const len = pts => pts.reduce((n, p, i) => i ? n + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0, 0);
-  if (!segHitsBox(a, b, bx)) return [a, b];
-  const cs = [{ x: bx.x0, y: bx.y0 }, { x: bx.x1, y: bx.y0 }, { x: bx.x1, y: bx.y1 }, { x: bx.x0, y: bx.y1 }];
-  let best = null;
-  const tryRoute = r => {
-    for (let i = 1; i < r.length; i++) if (segHitsBox(r[i - 1], r[i], bx)) return;
-    if (!best || len(r) < len(best)) best = r;
-  };
-  cs.forEach(c => tryRoute([a, c, b]));
-  cs.forEach((c, i) => { tryRoute([a, c, cs[(i + 1) % 4], b]); tryRoute([a, c, cs[(i + 3) % 4], b]); });
-  return best || [a, b];   // a start inside the grown box: straight is the honest estimate
+// The shortest route from a to b that keeps out of the boxes: straight, or by way of their
+// corners (Dijkstra over the few points that see each other). Returns the points (a … b).
+function routeAround(a, b, boxes) {
+  const clear = (p, q) => !boxes.some(bx => segHitsBox(p, q, bx));
+  if (clear(a, b)) return [a, b];
+  const pts = [a, b];
+  for (const bx of boxes) pts.push({ x: bx.x0, y: bx.y0 }, { x: bx.x1, y: bx.y0 }, { x: bx.x1, y: bx.y1 }, { x: bx.x0, y: bx.y1 });
+  const dist = pts.map((_, i) => i ? Infinity : 0), from = [], done = [];
+  for (;;) {
+    let u = -1;
+    pts.forEach((_, i) => { if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i; });
+    if (u < 0) return [a, b];   // a start inside a grown box: straight is the honest estimate
+    if (u === 1) break;
+    done[u] = true;
+    pts.forEach((p, i) => {
+      const d = dist[u] + Math.hypot(p.x - pts[u].x, p.y - pts[u].y);
+      if (!done[i] && d < dist[i] && clear(pts[u], p)) { dist[i] = d; from[i] = u; }
+    });
+  }
+  const route = [];
+  for (let i = 1; i !== undefined; i = from[i]) route.unshift(pts[i]);
+  return route;
 }
 function routeLength(r) { let n = 0; for (let i = 1; i < r.length; i++) n += Math.hypot(r[i].x - r[i - 1].x, r[i].y - r[i - 1].y); return n; }
 
 // The time a quick driver needs to reach a reaction target from `from`: the overhead
-// (reaction, input latency, spin-up) plus the route round the HIVE at full speed.
-function refReachMs(from, spot, def, bx) {
-  const d = Math.max(0, routeLength(routeAround(from, spot, bx)) - def.reach);
+// (reaction, input latency, spin-up) plus the route round or under the HIVE at full speed.
+function refReachMs(from, spot, def, boxes) {
+  const d = Math.max(0, routeLength(routeAround(from, spot, boxes)) - def.reach);
   return Math.round(def.refOverheadMs + 1000 * d / def.refSpeed);
 }
 
@@ -319,7 +335,7 @@ function headingProgress(def, d) {
 function spawnReactionTarget(def, d) {
   d.shownAt = lvl.elapsed;
   d.reactAt = -1;
-  d.refMs = refReachMs({ x: bot.x, y: bot.y }, def.spots[d.order[d.i]], def, hiveBox(COLLISION_ZONES, cfg.robotSz / 24));
+  d.refMs = refReachMs({ x: bot.x, y: bot.y }, def.spots[d.order[d.i]], def, hiveBoxes(COLLISION_ZONES, cfg.robotSz / 24));
 }
 
 function updateReaction(def, d) {

@@ -13,8 +13,9 @@
   <meta name="twitter:description" content="Practice driving, plan autonomous paths, and learn FTC programming. Everything stays in your browser.">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <!-- v2 theme: `light` = light glass and is the default; no class = dark glass. rt-theme is the only localStorage key in the app (UI preference).
-       rt-arriving: the page transition fallback (js/sidebar.js) when the browser has no cross-document View Transitions. -->
-  <script>document.documentElement.classList.add('light');try{if(localStorage.getItem('rt-theme')==='dark')document.documentElement.classList.remove('light')}catch(e){}try{if(sessionStorage.getItem('rt-nav')==='1'&&!window.CSSViewTransitionRule&&matchMedia('(prefers-reduced-motion: no-preference)').matches)document.documentElement.classList.add('rt-arriving')}catch(e){}</script>
+       rt-arriving: the page transition fallback (js/sidebar.js) when the browser has no cross-document View Transitions.
+       rt-vt: names the content wrapper for the native transition, only while it runs (css/global.css). -->
+  <script>document.documentElement.classList.add('light');try{if(localStorage.getItem('rt-theme')==='dark')document.documentElement.classList.remove('light')}catch(e){}try{if(sessionStorage.getItem('rt-nav')==='1'&&!window.CSSViewTransitionRule&&matchMedia('(prefers-reduced-motion: no-preference)').matches)document.documentElement.classList.add('rt-arriving')}catch(e){}try{addEventListener('pagereveal',function(e){var t=e.viewTransition,c=document.documentElement.classList;if(t){c.add('rt-vt');var d=function(){c.remove('rt-vt')};t.finished.then(d,d)}})}catch(e){}</script>
   <!-- Home's entrance: hide the content until js/home-motion.js has set its first frame (never longer than 2.5 s) -->
   <script>(function(){var h=document.documentElement;if(window.matchMedia&&matchMedia('(prefers-reduced-motion: no-preference)').matches){h.classList.add('rt-intro');setTimeout(function(){h.classList.remove('rt-intro')},2500)}else{h.setAttribute('data-intro','done')}})();</script>
   <meta name="description"
@@ -32,8 +33,8 @@
 <body>
 <a href="#main-content" class="skip-to-content">Skip to main content</a>
 
-  <!-- ── Atmosphere: layered sky, alpine range, cloud sea (css/global.css) ── -->
-  <div id="rt-atmosphere" aria-hidden="true"><i class="atm atm-day"></i><i class="atm atm-night"></i><i class="atm atm-stars-a"></i><i class="atm atm-stars-b"></i><i class="atm atm-dusk"></i><i class="atm atm-sun"></i><i class="atm atm-moon"></i><i class="atm atm-land-day"></i><i class="atm atm-land-night"></i><i class="atm atm-mist"></i><i class="atm atm-vignette"></i></div>
+  <!-- ── Atmosphere: layered sky, Mount Rundle over Vermilion Lakes (css/global.css) ── -->
+  <div id="rt-atmosphere" aria-hidden="true"><i class="atm atm-day"></i><i class="atm atm-night"></i><i class="atm atm-stars-a"></i><i class="atm atm-stars-b"></i><i class="atm atm-dusk"></i><i class="atm atm-moon"></i><i class="atm atm-land-day"></i><i class="atm atm-land-night"></i><i class="atm atm-vignette"></i></div>
 
   <!-- ── Main Content ────────────────────────────────────────────────────── -->
   <main class="main-wrap" id="main-content">
@@ -46,104 +47,68 @@
           <span class="home-brand-text"><span class="home-logo"><span class="hero-r">R-</span><span class="hero-tracker">Tracker</span></span><span class="home-tagline">Rundle Robotics Training Platform</span></span>
         </a>
         <div class="home-actions">
-          <button type="button" class="home-btn" onclick="rtImportProgress()" aria-label="Import a progress file"><span class="rt-icon" data-rt-icon="folder"></span><span class="home-btn-label">Import</span></button>
+          <button type="button" class="home-btn" id="home-import-btn" onclick="rtImportProgress()" aria-label="Import a progress file"><span class="rt-icon" data-rt-icon="folder"></span><span class="home-btn-label">Import</span></button>
           <button type="button" class="home-btn home-btn-square" id="home-theme-btn" onclick="toggleTheme()" aria-label="Switch to night">
             <span class="rt-icon ic-moon" data-rt-icon="moon"></span><span class="rt-icon ic-sun" data-rt-icon="sun"></span>
           </button>
         </div>
       </header>
 
-      <!-- Greeting (the hour is read from the clock, never stored), with the first-run card beside it -->
+      <!-- Greeting (the hour is read from the clock, never stored); on a first visit it welcomes instead -->
       <div class="home-intro">
-      <section class="home-greeting">
-        <h1 id="home-greeting-title">Welcome back.</h1>
-        <p>Continue your robotics training.</p>
-      </section>
+        <section class="home-greeting">
+          <h1 id="home-greeting-title">Welcome back.</h1>
+          <p id="home-greeting-sub">Continue your robotics training.</p>
+        </section>
 
-      <!-- First-run panel: progress lives in this tab and in an exported file.
-           Shown only while the tab holds no progress, no imported file, and "Start fresh" was never pressed. -->
-      <div class="first-run" id="rt-first-run" hidden>
-        <div class="first-run-title">Welcome to R-Tracker</div>
-        <div class="first-run-text">Your progress stays in this browser tab and in a file you export from the sidebar. Nothing is sent anywhere.</div>
-        <div class="first-run-actions">
+        <!-- First-run bar: shown only while the tab holds no progress, no imported file, and "Start fresh" was never pressed. -->
+        <div class="first-run" id="rt-first-run" hidden>
           <input class="first-run-name" id="rt-first-run-name" aria-label="Your name (optional)" type="text" maxlength="100" placeholder="Your name (optional)" autocomplete="off">
-          <button class="first-run-btn primary" onclick="rtFirstRunStart()">Start fresh</button>
-          <button class="first-run-btn" onclick="rtImportProgress()">Open a progress file</button>
+          <button type="button" class="first-run-btn primary" onclick="rtFirstRunStart()">Start fresh</button>
+          <button type="button" class="first-run-btn" onclick="rtImportProgress()">Open a progress file</button>
         </div>
       </div>
+
+      <div class="home-cards">
+        <!-- What to drive next: the level and its real route -->
+        <section class="home-card" id="home-hero-teleop" aria-labelledby="hero-level-name">
+          <div class="card-body">
+            <p class="card-kicker" id="hero-level-kicker">TeleOp practice · Level 1 of 12</p>
+            <h2 class="card-title" id="hero-level-name">Straight Shot</h2>
+            <p class="card-desc" id="hero-level-desc">Drive a clean straight line at full speed and stop on the mark.</p>
+            <div class="card-foot">
+              <a class="card-btn card-btn-gold" id="hero-cta" href="pages/teleop.html#level-1"><span id="hero-cta-text">Start Level 1</span><span class="rt-icon" data-rt-icon="arrowRight"></span></a>
+            </div>
+          </div>
+          <svg class="hero-field" id="hero-field" viewBox="0 0 120 120" aria-hidden="true">
+            <rect class="pv-frame" x="1" y="1" width="118" height="118" rx="4"/>
+            <path class="pv-grid" d="M21 1v118M40.3 1v118M60 1v118M79.7 1v118M99 1v118M1 21h118M1 40.3h118M1 60h118M1 79.7h118M1 99h118"/>
+            <rect class="pv-hive" x="47" y="47" width="26" height="26" rx="2"/>
+            <polyline class="pv-trail" id="hero-route" points=""/>
+            <g id="hero-checks"></g>
+            <rect class="pv-bot" id="hero-bot" x="-5.5" y="-5.5" width="11" height="11" rx="2"/>
+          </svg>
+        </section>
+
+        <!-- What to learn next: the current phase and the line of all nine -->
+        <section class="home-card" id="home-curriculum" aria-labelledby="home-curr-current">
+          <div class="card-body">
+            <p class="card-kicker" id="home-curr-kicker">Curriculum · Phase 0</p>
+            <h2 class="card-title" id="home-curr-current">Java Readiness</h2>
+            <p class="card-desc" id="home-curr-desc">Pass the diagnostic quiz to begin.</p>
+            <ol class="phase-line" id="home-phases"></ol>
+            <div class="card-foot">
+              <a class="card-btn card-btn-ink" id="home-curr-cta" href="pages/curriculum.html"><span id="home-curr-cta-text">Start the quiz</span><span class="rt-icon" data-rt-icon="arrowRight"></span></a>
+            </div>
+          </div>
+        </section>
+
+        <nav class="home-tools" aria-label="More tools">
+          <a class="home-tool" id="tile-pathplanner" href="pages/pathplanner.html"><span class="rt-icon" data-rt-icon="pathplanner"></span><span>Path Planner</span></a>
+          <a class="home-tool" id="tile-strategy" href="pages/strategy.html"><span class="rt-icon" data-rt-icon="strategy"></span><span>Strategy</span></a>
+          <a class="home-tool" id="tile-report" href="pages/report.html"><span class="rt-icon" data-rt-icon="report"></span><span>Driver Report</span></a>
+        </nav>
       </div>
-
-      <!-- TeleOp hero: the level to drive next, its real route, progress -->
-      <section class="home-hero-card" id="home-hero-teleop" aria-labelledby="hero-level-name">
-        <div class="hero-main">
-          <div class="hero-eyebrow-row">
-            <span class="hero-icon rt-icon" data-rt-icon="teleop"></span>
-            <span class="home-eyebrow">TeleOp Practice</span>
-            <span class="hero-pill" id="hero-level-pill">Level 1 / 12</span>
-          </div>
-          <h2 class="hero-title" id="hero-level-name">Straight Shot</h2>
-          <p class="hero-desc" id="hero-level-desc">Drive a clean straight line at full speed and stop on the mark.</p>
-          <a class="hero-cta" id="hero-cta" href="pages/teleop.html#level-1"><span id="hero-cta-text">Start Level 1</span><span class="rt-icon" data-rt-icon="arrowRight"></span></a>
-        </div>
-        <svg class="hero-field" id="hero-field" viewBox="0 0 120 120" aria-hidden="true">
-          <rect class="pv-frame" x="1" y="1" width="118" height="118" rx="4"/>
-          <path class="pv-grid" d="M21 1v118M40.3 1v118M60 1v118M79.7 1v118M99 1v118M1 21h118M1 40.3h118M1 60h118M1 79.7h118M1 99h118"/>
-          <rect class="pv-hive" x="47" y="47" width="26" height="26" rx="2"/>
-          <polyline class="pv-trail" id="hero-route" points=""/>
-          <g id="hero-checks"></g>
-          <rect class="pv-bot" id="hero-bot" x="-5.5" y="-5.5" width="11" height="11" rx="2"/>
-        </svg>
-        <dl class="hero-stats">
-          <div class="hero-stat">
-            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M9 20v-7M14 20V9M19 20v-4M3 20h18"/></svg>Your progress</dt>
-            <dd><span id="hero-progress">0 / 12</span><span class="hero-bar"><span id="hero-bar-fill"></span></span></dd>
-          </div>
-          <div class="hero-stat">
-            <dt><span class="rt-icon" data-rt-icon="clock"></span>Par time</dt>
-            <dd id="hero-par">≈ 1.8 s</dd>
-          </div>
-          <div class="hero-stat">
-            <dt><span class="rt-icon" data-rt-icon="star"></span>Next skill</dt>
-            <dd id="hero-next-skill">Strafing</dd>
-          </div>
-        </dl>
-      </section>
-
-      <!-- Curriculum stepper -->
-      <section class="home-curriculum" id="home-curriculum" aria-labelledby="home-curr-title">
-        <div class="curr-head">
-          <span class="curr-icon rt-icon" data-rt-icon="curriculum"></span>
-          <div class="curr-head-text">
-            <h2 class="home-eyebrow" id="home-curr-title">Curriculum</h2>
-            <p id="home-curr-current">Phase 0 • Java Readiness</p>
-          </div>
-          <a class="home-btn home-btn-outline" href="pages/curriculum.html">View Curriculum<span class="rt-icon" data-rt-icon="arrowRight"></span></a>
-        </div>
-        <ol class="stepper" id="home-stepper"></ol>
-        <p class="stepper-current-label" id="stepper-current-label"></p>
-      </section>
-
-      <!-- Tools -->
-      <section class="home-tools" aria-labelledby="home-tools-title">
-        <h2 class="home-eyebrow home-tools-title" id="home-tools-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Tools</h2>
-        <div class="tool-row">
-          <a href="pages/pathplanner.html" class="tool-card" id="tile-pathplanner">
-            <svg class="tool-art" viewBox="0 0 48 48" aria-hidden="true"><path class="ta-line" d="M10 36C14 20 30 30 38 12"/><circle class="ta-dot" cx="10" cy="36" r="3.5"/><circle class="ta-dot" cx="38" cy="12" r="3.5"/></svg>
-            <span class="tool-text"><span class="tool-title">Path Planner</span><span class="tool-desc">Lay out autonomous paths and export a Pedro Pathing 3 class.</span></span>
-            <span class="tool-go rt-icon" data-rt-icon="arrowRight"></span>
-          </a>
-          <a href="pages/strategy.html" class="tool-card" id="tile-strategy">
-            <svg class="tool-art" viewBox="0 0 48 48" aria-hidden="true"><path class="ta-mark" d="M11 11l8 8M19 11l-8 8M11 29l8 8M19 29l-8 8"/><path class="ta-mark" d="M31 13l6 6M37 13l-6 6"/><path class="ta-arc" d="M40 33a6 6 0 1 1-4-5.6"/></svg>
-            <span class="tool-text"><span class="tool-title">Strategy Planner</span><span class="tool-desc">Draw match plans with shapes, arrows and notes.</span></span>
-            <span class="tool-go rt-icon" data-rt-icon="arrowRight"></span>
-          </a>
-          <a href="pages/report.html" class="tool-card" id="tile-report">
-            <svg class="tool-art" viewBox="0 0 48 48" aria-hidden="true"><path class="ta-bars" d="M12 38V26M20 38V18M28 38V22M36 38V10M8 38h32"/></svg>
-            <span class="tool-text"><span class="tool-title">Report Card</span><span class="tool-desc" id="tile-report-status">Drive a level to get a rating and track your progress.</span></span>
-            <span class="tool-go rt-icon" data-rt-icon="arrowRight"></span>
-          </a>
-        </div>
-      </section>
 
     </div>
   </main>
@@ -157,18 +122,17 @@
        with textContent, statuses and grades pass a whitelist, and every title is a
        static string. */
     var HOME_PHASES = [
-      { id: 'phase0', num: '0', name: 'Java Readiness', short: 'Java' },
-      { id: 'phase1', num: '1', name: 'Make It Move', short: 'Make It Move' },
-      { id: 'phase2', num: '2', name: 'Make It Structured', short: 'Structured' },
-      { id: 'phase3', num: '3', name: 'Make It Smart', short: 'Smart' },
-      { id: 'phase4', num: '4', name: 'Make It Precise', short: 'Precise' },
-      { id: 'phase5', num: '5', name: 'Make It Robust', short: 'Robust' },
-      { id: 'advanced_command', num: 'A1', name: 'Command-Based Programming', short: 'Commands' },
-      { id: 'advanced_strategy', num: 'A2', name: 'Competition Strategy', short: 'Strategy' },
-      { id: 'capstone', num: 'C', name: 'Full Competition Autonomous', short: 'Capstone' }
+      { id: 'phase0', num: '0', name: 'Java Readiness', desc: 'Pass the diagnostic quiz to begin.' },
+      { id: 'phase1', num: '1', name: 'Make It Move', desc: 'FTC ecosystem and motor control.' },
+      { id: 'phase2', num: '2', name: 'Make It Structured', desc: 'Subsystems and architecture.' },
+      { id: 'phase3', num: '3', name: 'Make It Smart', desc: 'Sensors and basic autonomous.' },
+      { id: 'phase4', num: '4', name: 'Make It Precise', desc: 'PID, odometry, and pathing.' },
+      { id: 'phase5', num: '5', name: 'Make It Robust', desc: 'Debugging and competition prep.' },
+      { id: 'advanced_command', num: 'A1', name: 'Command-Based Programming', desc: 'Optional advanced module.' },
+      { id: 'advanced_strategy', num: 'A2', name: 'Competition Strategy', desc: 'Optional advanced module.' },
+      { id: 'capstone', num: 'C', name: 'Full Competition Autonomous', desc: 'Capstone project.' }
     ];
     var PHASE_STATES = { locked: 1, not_started: 1, in_progress: 1, submitted: 1, verified: 1 };
-    var GRADES = { S: 1, A: 1, B: 1, C: 1, D: 1, F: 1 };
     var FOCUS_DESC = {
       straight: 'Drive a clean straight line at full speed and stop on the mark.',
       strafe: 'Slide sideways without drifting: pure mecanum strafing, no turning.',
@@ -180,14 +144,28 @@
     var SVGNS = 'http://www.w3.org/2000/svg';
 
     function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
-    function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
     function starsOf(s, id) { var l = s.driver.levels && s.driver.levels[String(id)]; return l ? Number(l.bestStars) || 0 : 0; }
 
+    // First visit: nothing done in this tab, no file opened (every exported file
+    // carries lastExportedAt) and "Start fresh" not pressed.
+    function isFirstVisit(s) {
+      return !(s.meta.firstRunDismissed || s.meta.lastExportedAt || RTSchema.hasProgress(s));
+    }
+
     function renderGreeting(s) {
+      var first = isFirstVisit(s);
+      document.getElementById('rt-first-run').hidden = !first;
+      document.getElementById('home-import-btn').hidden = first;     // the bar has its own "Open a progress file"
+      if (first) {
+        setText('home-greeting-title', 'Welcome to R-Tracker.');
+        setText('home-greeting-sub', 'Your progress stays in this tab, and in a file you export. Nothing is sent anywhere.');
+        return;
+      }
       var h = new Date().getHours();
       var part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
       var name = (s.profile && typeof s.profile.displayName === 'string') ? s.profile.displayName.trim().slice(0, 40) : '';
       setText('home-greeting-title', part + (name ? ', ' + name : '') + '.');
+      setText('home-greeting-sub', 'Continue your robotics training.');
     }
 
     // The level to drive next: the first one not yet cleared; once all are
@@ -210,19 +188,12 @@
       if (!window.RT_LEVEL_TABLE) return;
       var pick = pickLevel(s), def = RT_LEVEL_TABLE.get(pick.id);
       if (!def) return;
-      setText('hero-level-pill', 'Level ' + pick.id + ' / ' + pick.total);
+      setText('hero-level-kicker', 'TeleOp practice\u00a0· Level ' + pick.id + ' of ' + pick.total);
       setText('hero-level-name', def.name);
       setText('hero-level-desc', FOCUS_DESC[def.focus] || '');
       var cta = document.getElementById('hero-cta');
       if (cta) cta.setAttribute('href', 'pages/teleop.html#level-' + pick.id);
       setText('hero-cta-text', { start: 'Start Level ', 'continue': 'Continue Level ', gold: 'Go for gold · Level ', replay: 'Replay Level ' }[pick.mode] + pick.id);
-      setText('hero-progress', pick.cleared + ' / ' + pick.total);
-      var fill = document.getElementById('hero-bar-fill');
-      if (fill) fill.style.width = Math.round(100 * pick.cleared / pick.total) + '%';
-      setText('hero-par', '≈ ' + (def.parTimeMs / 1000).toFixed(1) + ' s');
-      var next = RT_LEVEL_TABLE.get(pick.id + 1);
-      setText('hero-next-skill', pick.mode === 'gold' || pick.mode === 'replay' || !next
-        ? 'Gold on every level' : cap(RT_LEVEL_TABLE.FOCUS_LABELS[next.focus] || ''));
       drawRoute(pick.id);
     }
 
@@ -242,52 +213,38 @@
       bot.setAttribute('transform', 'translate(' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1) + ') rotate(' + (Number(lvl.path[0].h) || 0) + ')');
     }
 
-    function renderStepper(s) {
+    // The phase to work on next (a submitted one counts as done here) and the line of all nine.
+    function renderCurriculum(s) {
       var phases = (s.curriculum && s.curriculum.phases) || {};
-      var list = document.getElementById('home-stepper');
       var states = HOME_PHASES.map(function (ph) {
         var st = phases[ph.id] && phases[ph.id].status;
         return PHASE_STATES[st] ? st : 'locked';
       });
-      var done = function (st) { return st === 'verified' || st === 'submitted'; };
-      var current = -1;
-      for (var i = 0; i < 6; i++) if (!done(states[i])) { current = i; break; }
-      if (current < 0) for (i = 6; i < HOME_PHASES.length; i++) if (!done(states[i])) { current = i; break; }
-      if (list) {
-        list.textContent = '';
-        HOME_PHASES.forEach(function (ph, idx) {
-          var li = document.createElement('li');
-          var cls = 'step ' + (done(states[idx]) ? 'step-done' : idx === current ? 'step-current' : 'step-future');
-          if (idx === 6) cls += ' step-gap';
-          if (idx < HOME_PHASES.length - 1 && (done(states[idx]) && (done(states[idx + 1]) || idx + 1 === current))) cls += ' step-link-done';
-          li.className = cls;
-          var dot = document.createElement('span'); dot.className = 'step-dot'; li.appendChild(dot);
-          var num = document.createElement('span'); num.className = 'step-num'; num.textContent = ph.num; li.appendChild(num);
-          var lab = document.createElement('span'); lab.className = 'step-label'; lab.textContent = ph.short; li.appendChild(lab);
-          if (idx === current) { var pill = document.createElement('span'); pill.className = 'step-pill'; pill.textContent = 'Current'; li.appendChild(pill); li.setAttribute('aria-current', 'step'); }
-          list.appendChild(li);
-        });
-      }
-      var cur = current >= 0 ? HOME_PHASES[current] : null;
-      setText('home-curr-current', cur ? 'Phase ' + cur.num + ' • ' + cur.name : 'Every phase complete');
-      setText('stepper-current-label', cur ? 'Current: Phase ' + cur.num + ' · ' + cur.short : '');
-    }
-
-    function renderReportTool(s) {
-      var runs = (Array.isArray(s.driver.runs) ? s.driver.runs : []).filter(function (r) { return r && r.completed === true; });
-      var st = s.driver.stats || {};
-      var grade = GRADES[st.grade] ? st.grade : null;
-      setText('tile-report-status', runs.length && grade
-        ? 'Rating ' + Math.round(Number(st.overallRating) || 0) + ' · grade ' + grade + ' — see what to practise next.'
-        : 'Drive a level to get a rating and track your progress.');
+      var done = states.map(function (st) { return st === 'verified' || st === 'submitted'; });
+      var current = done.indexOf(false), line = document.getElementById('home-phases');
+      line.textContent = '';
+      HOME_PHASES.forEach(function (ph, i) {
+        var li = document.createElement('li'), now = i === current && states[i] === 'in_progress';
+        li.className = done[i] ? 'is-done' : now ? 'is-now' : '';
+        li.title = 'Phase ' + ph.num + ': ' + ph.name;
+        li.setAttribute('aria-label', li.title + (done[i] ? ' (complete)' : ''));
+        if (i === current) li.setAttribute('aria-current', 'step');
+        line.appendChild(li);
+      });
+      line.setAttribute('aria-label', done.filter(Boolean).length + ' of ' + HOME_PHASES.length + ' phases complete');
+      var cur = HOME_PHASES[current];
+      setText('home-curr-kicker', cur ? 'Curriculum · Phase ' + cur.num : 'Curriculum');
+      setText('home-curr-current', cur ? cur.name : 'Every phase complete');
+      setText('home-curr-desc', cur ? cur.desc : 'Go back over any lesson whenever you like.');
+      setText('home-curr-cta-text', !cur ? 'Review the curriculum' : current === 0 ? 'Start the quiz'
+        : (states[current] === 'in_progress' ? 'Continue' : 'Start') + ' Phase ' + cur.num);
     }
 
     function renderHome() {
       var s = RTStore.get();
       renderGreeting(s);
       renderHero(s);
-      renderStepper(s);
-      renderReportTool(s);
+      renderCurriculum(s);
     }
     window.renderHome = renderHome;
     window.loadReportBarStats = renderHome;       // older name, kept for callers
@@ -299,15 +256,7 @@
     }
     window.addEventListener('rt-themechange', syncThemeButton);
 
-    /* ── First-run panel ───────────────────────────────────────────────────── */
-    function initFirstRun() {
-      var panel = document.getElementById('rt-first-run');
-      if (!panel) return;
-      var s = RTStore.get();
-      // Gone once "Start fresh" was pressed, once anything has been done in this tab, or
-      // once a progress file was opened (every exported file carries lastExportedAt).
-      panel.hidden = !!(s.meta.firstRunDismissed || s.meta.lastExportedAt || RTSchema.hasProgress(s));
-    }
+    /* ── First-run bar ─────────────────────────────────────────────────────── */
     window.rtFirstRunStart = function() {
       var nameEl = document.getElementById('rt-first-run-name');
       var name = nameEl ? (nameEl.value || '').trim().slice(0, 100) : '';
@@ -315,14 +264,11 @@
         s.meta.firstRunDismissed = true;
         if (name) s.profile.displayName = name;
       }, { silent: !name });
-      var panel = document.getElementById('rt-first-run');
-      if (panel) panel.hidden = true;
       renderGreeting(RTStore.get());
     };
 
     renderHome();
     syncThemeButton();
-    initFirstRun();
   </script>
   <!-- motion (GSAP, vendored: vendor/gsap/, see vendor/README.md) -->
   <script defer src="vendor/gsap/gsap.min.js"></script>

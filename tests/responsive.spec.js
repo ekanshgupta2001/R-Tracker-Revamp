@@ -317,14 +317,27 @@ test('page transition: no overlay, the sky is on both sides, rt-nav is set for t
   await page.goto('/', { waitUntil: 'load' });
   await page.waitForFunction(() => document.documentElement.getAttribute('data-intro') === 'done');
   expect(await page.locator('#rt-overlay').count()).toBe(0);
-  const wrapName = await page.evaluate(() => getComputedStyle(document.querySelector('.main-wrap')).viewTransitionName);
-  expect(wrapName).toBe('rt-page');
+  // at rest the wrapper has no view-transition-name (it would leave the glass no sky to blur);
+  // the arriving page names it while the native transition runs, then drops it
+  const wrapName = () => page.evaluate(() => getComputedStyle(document.querySelector('.main-wrap')).viewTransitionName);
+  expect(await wrapName()).toBe('none');
+  await page.addInitScript(() => {
+    window.__vt = { reveal: false, named: false };
+    window.addEventListener('pagereveal', e => {
+      window.__vt.reveal = !!e.viewTransition;
+      requestAnimationFrame(() => { window.__vt.named = document.documentElement.classList.contains('rt-vt'); });   // after the page's own listener
+    });
+  });
   await page.click('#tile-report');
   await page.waitForURL('**/pages/report.html');
   await page.waitForSelector('#sidebar');
   expect(await page.locator('#rt-atmosphere').count()).toBe(1);
   expect(await page.locator('#rt-overlay').count()).toBe(0);
   expect(await page.evaluate(() => sessionStorage.getItem('rt-nav'))).toBeNull();
+  await expect(page.locator('html')).not.toHaveClass(/rt-vt/, { timeout: 3000 });
+  expect(await wrapName()).toBe('none');
+  const vt = await page.evaluate(() => window.__vt);
+  if (vt.reveal) expect(vt.named).toBe(true);
 });
 
 test('page transition fallback (no View Transitions): the content leaves, then arrives', async ({ page }) => {

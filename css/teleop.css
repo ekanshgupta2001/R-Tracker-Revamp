@@ -1053,7 +1053,7 @@ input[type=range] {
   box-shadow: var(--glass-shadow-sm);
 }
 
-/* Alliance (3D bumper colour and driver-station side) */
+/* Alliance (3D number-plate colour and driver-station side) */
 .alliance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .alliance-btns { display: flex; gap: 5px; }
 .hlp.alliance-note { line-height: 1.5; margin: 6px 0 8px; }

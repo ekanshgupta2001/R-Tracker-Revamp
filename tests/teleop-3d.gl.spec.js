@@ -40,7 +40,12 @@ test.describe('3D view (WebGL)', () => {
   test('the scene renders: field, elements, robot with instanced rollers, background = --bg', async ({ page }) => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    // no click: TeleOp opens in 3D, looking from behind the red alliance wall
+    expect((await stats(page)).viewMode).toBe('3d');
     await open3D(page);
+    const at = (await stats(page)).cameraPosition;
+    expect(at.z, 'south of the field').toBeGreaterThan(72);
+    expect(Math.abs(at.x), 'square on to the red wall').toBeLessThan(1);
     await expect(page.locator('.renderer3d')).toBeVisible();
     await expect(page.locator('#c')).toBeHidden();
     await expect(page.locator('#cam-toggle')).toBeVisible();
@@ -211,7 +216,7 @@ test.describe('3D view (WebGL)', () => {
     expect(after.background).toBe(bg);
     expect(after.background).not.toBe(before.background);
     expect(after.fog).toBe(bg);
-    for (const k of ['keyLight', 'skyLight', 'hiveCellBlue', 'bumper', 'wall']) expect(after[k], k).not.toBe(before[k]);
+    for (const k of ['keyLight', 'skyLight', 'bumper', 'ground', 'floor']) expect(after[k], k).not.toBe(before[k]);
     const token = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--sim-alliance-red').trim().toLowerCase());
     expect(after.bumper).toBe(token);
   });
@@ -219,7 +224,9 @@ test.describe('3D view (WebGL)', () => {
   test('the frame-time ladder steps down while it helps, drops detail, and never stays on a tier that does not help', async ({ page }) => {
     test.setTimeout(180000);
     // simulated frame times from the moment 3D opens: each tier faster than the one above
-    await page.evaluate(() => { window.RT_3D_SIM_SLOW_MS = [60, 50, 40, 32, 26]; });
+    const slow = v => page.addInitScript(ms => { window.RT_3D_SIM_SLOW_MS = ms; }, v);   // before the page opens 3D
+    await slow([60, 50, 40, 32, 26]);
+    await openTeleop(page);
     await open3D(page);
     await page.waitForFunction(() => RT3D.stats().tier === 4, null, { timeout: 120000, polling: 500 });
     let s = await stats(page);
@@ -228,8 +235,8 @@ test.describe('3D view (WebGL)', () => {
     expect(s.pixelRatio).toBe(0.75);
     expect(s.ladder.changes.map(c => c.from + '>' + c.to)).toEqual(['0>1', '1>2', '2>3', '3>4']);
     // frames no tier speeds up: it tries the tiers below, then goes back to full detail and stays
+    await slow(60);
     await openTeleop(page);
-    await page.evaluate(() => { window.RT_3D_SIM_SLOW_MS = 60; });
     await open3D(page);
     await page.waitForFunction(() => { const c = RT3D.stats().ladder.changes; return c.length && c[c.length - 1].why === 'no-gain, back'; }, null, { timeout: 150000, polling: 500 });
     s = await stats(page);
@@ -267,6 +274,7 @@ test.describe('3D view (WebGL)', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await open3D(page);
+    const lit = (await stats(page, { pixels: true })).pixels.centre;
     await page.evaluate(() => {
       const c = document.querySelector('.renderer3d');
       window.__lose = (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context');
@@ -284,7 +292,10 @@ test.describe('3D view (WebGL)', () => {
     await page.click('.view-btn[data-mode="3d"]');
     await expect(page.locator('.renderer3d')).toBeVisible();
     await page.waitForTimeout(300);
-    expect((await stats(page, { pixels: true })).pixels.differ).toBeGreaterThan(10);
+    const px = (await stats(page, { pixels: true })).pixels;
+    expect(px.differ).toBeGreaterThan(10);
+    // same light as before: the environment map was rendered again, the floor uploaded again
+    px.centre.forEach((v, i) => expect(Math.abs(v - lit[i]), `centre ${px.centre} vs ${lit}`).toBeLessThanOrEqual(12));
     expect(errors).toEqual([]);
   });
 

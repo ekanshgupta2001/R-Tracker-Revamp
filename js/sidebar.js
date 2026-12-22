@@ -118,7 +118,7 @@
     }).join('');
 
     return `
-      <button class="hamburger" id="hamburger" onclick="toggleSidebar()" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><span class="ham-icon">${ICONS.menu}</span></button>
+      <button class="hamburger" id="hamburger" onclick="toggleSidebar()" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><span class="ham-icon">${ICONS.menu}</span>${pageName === 'index' ? '<span class="ham-label">Menu</span>' : ''}</button>
       <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar()"></div>
       <nav class="sidebar" id="sidebar" aria-label="Site">
         <div class="sidebar-brand">

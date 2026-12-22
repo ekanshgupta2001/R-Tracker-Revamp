@@ -12,7 +12,7 @@ Decisions (Ekansh, 2026-11-29):
 |---|---|
 | Pass mark for 3-concept theory questions | 2 of 3 (`theory-noise` stays 3 of 3; 4-concept questions stay 3 of 4) |
 | Real answers that got a wrong flag | None available; the grader is tuned on synthetic fixtures only |
-| HIVE / FLOWER 3D geometry | Simple opaque shapes from the dimensions in `robot.js`; no guessed detail |
+| HIVE / FLOWER 3D geometry | At first simple shapes; since 2026-12-21 the detailed field and robot from Ekansh's own model page |
 
 ### 1. Curriculum — `v2.1-curriculum`
 
@@ -70,5 +70,5 @@ Schema v7. The Overall Rating maths and its fixtures do not change.
   fails, because that panel replaces the section markup (older bug, found in v2.1, not fixed).
 - At 390 px the export banner covers the Driver Report's Reset / Close buttons while state is unsaved
   (older, found in v2.1).
-- 3D: the chase view at the spawn has the south wall's top rail crossing just behind the robot; the
-  robot model is a bare chassis; a 3D precision-park target is drawn as a ring, not a square.
+- 3D: the chase view at the spawn has the south wall's top rail crossing just behind the robot;
+  a 3D precision-park target is drawn as a ring, not a square.

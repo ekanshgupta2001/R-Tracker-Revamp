@@ -93,6 +93,7 @@ window.addEventListener('rt-layoutchange', relayout);   // sidebar opened / clos
 resize();
 cfgUpdate();
 renderLevelsSidebar();
+setViewMode('3d');   // the page opens in 3D; without WebGL it stays 2D and #view3d-status says why
 requestAnimationFrame(loop);
 
 hydrateCompletedLevels();

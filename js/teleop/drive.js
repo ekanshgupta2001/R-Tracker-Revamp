@@ -170,11 +170,12 @@ function updateBot(dt) {
   if (bot.y < -hf) { bot.y = -hf; bot.actualVy = Math.max(0, bot.actualVy); }
   if (bot.y >  hf) { bot.y =  hf; bot.actualVy = Math.min(0, bot.actualVy); }
 
-  // Field elements (js/teleop/robot.js) are solid in both modes. A push-out records
+  // Field elements (js/teleop/robot.js) are solid in both modes: an element's `solids`, or
+  // its whole footprint. A push-out records
   // the speed the robot arrived at along the axis it was pushed on; metrics.js
   // reads it as a collision the same way it reads the wall clamp above.
   bot.zoneImpact = 0;
-  for (const z of COLLISION_ZONES) {
+  for (const el of COLLISION_ZONES) for (const z of el.solids || [el]) {
     const zL = z.x - z.w / 2, zR = z.x + z.w / 2;
     const zB = z.y - z.h / 2, zT = z.y + z.h / 2;
     const rL = bot.x - halfRobot, rR = bot.x + halfRobot;

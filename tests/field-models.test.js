@@ -1,7 +1,7 @@
 // TeleOp 3D models (node --test): js/teleop/field-models.js in a Node vm with the
 // vendored three.js r128, STLLoader and the real COLLISION_ZONES / LEVELS. The field
-// elements must sit exactly on their collision zones, the robot must be the 2D
-// robot's size, its rollers must make the mecanum kinematics drive.js assumes, the
+// elements must stand on their collision zones, the robot must fit the 2D robot's
+// size, its rollers must make the mecanum kinematics drive.js assumes, the
 // wheel speeds must invert drive.js, and the frame-time ladder must settle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,38 +34,129 @@ const plain = v => JSON.parse(JSON.stringify(v));   // objects made inside the v
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a.toFixed(3)} vs ${b.toFixed(3)} (±${tol})`);
 
 // ── Field elements ──────────────────────────────────────────────────────────
-test('every field element sits on its collision zone (±0.5 in on all six faces)', () => {
+// The boxes of an element's meshes, by colour role (one merged mesh per role).
+function roleBoxes(g) {
+  g.updateMatrixWorld(true);
+  const out = {};
+  g.traverse(o => { if (o.isMesh) out[o.material.userData.role] = new THREE.Box3().setFromObject(o); });
+  return out;
+}
+// The box of the part of an object below `y`: what a robot could run into.
+function lowBox(g, y) {
+  g.updateMatrixWorld(true);
+  const b = new THREE.Box3(), v = new THREE.Vector3();
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); if (v.y <= y) b.expandByPoint(v); }
+  });
+  return b;
+}
+
+test('below robot height every field element stays inside its collision zone and fills it', () => {
   assert.equal(ZONES.length, 5);
   for (const z of ZONES) {
     const g = FM.buildElement(THREE, palette(), z);
-    g.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(g);
-    const xs = [(z.x - z.w / 2) * 12, (z.x + z.w / 2) * 12];
-    const zs = [-(z.y + z.h / 2) * 12, -(z.y - z.h / 2) * 12];
-    near(b.min.x, xs[0], 0.5, z.name + ' west face');
-    near(b.max.x, xs[1], 0.5, z.name + ' east face');
-    near(b.min.z, zs[0], 0.5, z.name + ' north face');
-    near(b.max.z, zs[1], 0.5, z.name + ' south face');
-    near(b.min.y, 0, 0.5, z.name + ' bottom');
-    near(b.max.y, z.height, 0.5, z.name + ' top');
+    const zone = FM.zoneBox(z), low = lowBox(g, FM.ROBOT.height + 0.5);
+    const wall = FM.elementSpec(z).wall;
+    // inside: nothing a robot could touch stands outside the zone (a FLOWER's bracket hooks over its wall, off the field)
+    if (wall !== 'west') assert.ok(low.min.x >= zone.minX - 0.5, z.name + ' west: ' + low.min.x);
+    if (wall !== 'east') assert.ok(low.max.x <= zone.maxX + 0.5, z.name + ' east: ' + low.max.x);
+    if (wall !== 'north') assert.ok(low.min.z >= zone.minZ - 0.5, z.name + ' north: ' + low.min.z);
+    if (wall !== 'south') assert.ok(low.max.z <= zone.maxZ + 0.5, z.name + ' south: ' + low.max.z);
+    // fills it: the robot never stops well short of what is drawn (the FLOWER's rings are narrower than its 10 × 6 in zone)
+    const slack = FM.elementSpec(z).kind === 'hive' ? 0.5 : 2.1;
+    const gaps = [low.min.x - zone.minX, zone.maxX - low.max.x, low.min.z - zone.minZ, zone.maxZ - low.max.z];
+    for (const d of gaps) assert.ok(d <= slack, z.name + ' leaves ' + d.toFixed(2) + ' in of its zone empty');
+    near(low.min.y, 0, 0.5, z.name + ' stands on the tiles');
     let instanced = 0, meshes = 0;
     g.traverse(o => { if (o.isInstancedMesh) instanced++; if (o.isMesh) meshes++; });
     assert.equal(instanced, 0, z.name + ' uses no InstancedMesh');
-    assert.ok(meshes >= 3, z.name + ' is built from shapes, not one box');
-    g.traverse(o => { if (o.isMesh) assert.equal(o.material.transparent, false, z.name + ' is opaque: ' + o.material.userData.role); });
+    assert.ok(meshes >= 5 && meshes <= 20, z.name + ' is one merged mesh per colour: ' + meshes);
   }
 });
 
-test('the HIVE keeps its cells above robot height and its pivots at 43.95 in', () => {
+test('the HIVE\'s solids are its bars: every bar below robot height is inside one, and none stands in open air', () => {
   const hive = ZONES.find(z => /HIVE/.test(z.name));
-  const spec = FM.elementSpec(hive);
-  assert.equal(spec.kind, 'hive');
-  assert.ok(FM.HIVE.cellBottom > FM.ROBOT.height, 'cells clear the robot');
+  const boxes = plain(hive.solids).map(b => ({ x0: (b.x - b.w / 2) * 12, x1: (b.x + b.w / 2) * 12, z0: (-b.y - b.h / 2) * 12, z1: (-b.y + b.h / 2) * 12 }));
+  assert.equal(boxes.length, 14);
+  const g = FM.buildElement(THREE, palette(), hive);
+  g.updateMatrixWorld(true);
+  // points on every triangle edge below 13.6 in (a leg's own vertices are only at its ends)
+  const pts = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position, ix = o.geometry.index;
+    for (let t = 0; t < ix.count; t += 3) for (let e = 0; e < 3; e++) {
+      a.fromBufferAttribute(pos, ix.getX(t + e)); b.fromBufferAttribute(pos, ix.getX(t + (e + 1) % 3));
+      if (Math.min(a.y, b.y) > FM.ROBOT.height) continue;
+      for (let k = 0; k <= 60; k++) { const p = a.clone().lerp(b, k / 60); if (p.y <= FM.ROBOT.height) pts.push(p); }
+    }
+  });
+  const inside = (p, q, m) => p.x >= q.x0 - m && p.x <= q.x1 + m && p.z >= q.z0 - m && p.z <= q.z1 + m;
+  for (const p of pts) assert.ok(boxes.some(q => inside(p, q, 0.5)), `bar at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} (${p.y.toFixed(1)} up) is not solid`);
+  for (const q of boxes) assert.ok(pts.some(p => inside(p, q, 0)), 'a solid with no bar in it');
+});
+
+test('the HIVE: cells well above robot height, 66.2 in tall, tipped opposite ways, red south and blue north', () => {
+  const hive = ZONES.find(z => /HIVE/.test(z.name));
+  assert.equal(FM.elementSpec(hive).kind, 'hive');
   assert.equal(FM.HIVE.pivotY, 43.95);
   const g = FM.buildElement(THREE, palette(), hive);
-  const roles = new Set();
-  g.traverse(o => { if (o.isMesh) roles.add(o.material.userData.role); });
-  for (const r of ['hive', 'hiveAccent', 'hiveCellRed', 'hiveCellBlue', 'hiveCellInner']) assert.ok(roles.has(r), 'HIVE uses ' + r);
+  const r = roleBoxes(g);
+  for (const role of ['frame', 'casting', 'sign', 'hiveAccent', 'hiveCellRed', 'hiveCellBlue', 'cellSkin', 'tagWhite', 'tagBlack', 'nectarRed', 'nectarBlue']) assert.ok(r[role], 'HIVE uses ' + role);
+  for (const role of ['hiveCellRed', 'hiveCellBlue', 'cellSkin', 'tagWhite', 'nectarRed', 'nectarBlue']) assert.ok(r[role].min.y > FM.ROBOT.height + 6, role + ' clears the robot: ' + r[role].min.y.toFixed(1));
+  near(new THREE.Box3().setFromObject(g).max.y, FM.HIVE.overall, 1, 'overall height');
+  assert.ok(r.hiveCellRed.min.z > 0 && r.hiveCellBlue.max.z < 0, 'red south, blue north');
+  assert.ok(r.nectarRed.min.x > 0 && r.nectarBlue.max.x < 0, 'the raised cells are on opposite sides');
+  for (const role of ['cellSkin']) g.traverse(o => { if (o.isMesh && o.name === role) assert.equal(o.castShadow, false, 'clear sheets cast no shadow'); });
+});
+
+test('the chase camera is told about the cells that overhang the HIVE\'s zone', () => {
+  for (const z of ZONES) {
+    const b = new THREE.Box3().setFromObject(FM.buildElement(THREE, palette(), z)), c = FM.cameraBox(z);
+    assert.ok(c.maxY >= b.max.y - 1, z.name + ' height');
+    if (!/HIVE/.test(z.name)) continue;
+    assert.ok(c.minX <= b.min.x + 0.5 && c.maxX >= b.max.x - 0.5, 'covers the overhang');
+  }
+});
+
+test('each AprilTag is 8 × 8 with a black border, and the sixteen tags differ', () => {
+  const ids = [].concat(FM.TAG_IDS.red, FM.TAG_IDS.blue).flatMap(n => [n, n + 1, n + 2, n + 3]);
+  assert.deepEqual(plain(ids).sort(), Object.keys(FM.TAGS).map(Number).sort());
+  for (const v of Object.values(FM.TAGS)) {
+    assert.match(v, /^[0-9a-f]{12}$/);
+    for (let i = 0; i < 12; i += 2) assert.equal(parseInt(v.slice(i, i + 2), 16) & 0x81, 0, 'side borders are black');
+  }
+  assert.equal(new Set(Object.values(FM.TAGS)).size, 16);
+});
+
+test('markings: loading zones and gardens are flat tape, under the level overlay, a half turn apart; nothing staged blocks a start', () => {
+  const g = FM.buildMarkings(THREE, palette());
+  const r = roleBoxes(g);
+  near(r.tapeRed.min.x, -r.tapeBlue.max.x, 1e-3, 'half turn x'); near(r.tapeRed.max.z, -r.tapeBlue.min.z, 1e-3, 'half turn z');
+  assert.ok(r.tapeRed.max.y <= 0.05, 'tape lies on the tiles, below the corridor decal');
+  assert.ok(r.tapeRed.max.z > 72 + 50, 'the alliance area is outside the wall');
+  // balls on the field: only the gardens' corners, out of the way of every level's path
+  const pos = g.children.find(c => c.name === 'pollen').geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    if (Math.abs(z) < 72) assert.ok(Math.abs(x) > 72 - 3 && Math.abs(z) > 72 - 12, `ball at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+});
+
+test('paintTiles draws the same floor every time, covers it, and leaves the context opaque', () => {
+  const run = () => {
+    const log = [];
+    const ctx = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => log.push([k, ...a.map(n => Math.round(n * 1000) / 1000)]), set: (t, k, v) => { t[k] = v; return true; } });
+    FM.paintTiles(ctx, 256, { tile: 'a', seam: 'b', light: 'c' });
+    return { log, alpha: ctx.globalAlpha };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.log, b.log);
+  assert.deepEqual(a.log[0], ['fillRect', 0, 0, 256, 256]);
+  assert.equal(a.alpha, 1);
+  assert.equal(a.log.filter(l => l[0] === 'stroke').length, 20, 'five seams each way, a dark and a light line');
 });
 
 test('each FLOWER stands against its own wall', () => {
@@ -82,16 +173,16 @@ test('the perimeter is 12 in tall with its inner faces on the field edge', () =>
   const p = FM.buildPerimeter(THREE, palette());
   p.updateMatrixWorld(true);
   const all = new THREE.Box3().setFromObject(p);
-  near(all.min.y, 0, 1e-6, 'perimeter bottom');
-  near(all.max.y, 12, 1e-6, 'perimeter top');
+  near(all.min.y, -FM.TILE.thick, 1e-6, 'the walls stand on the floor under the tiles');
+  near(all.max.y, 12, 0.2, 'perimeter top');
   assert.equal(FM.perimeterSpec().height, 12);
   const sides = { north: ['max', 'z', -72], south: ['min', 'z', 72], east: ['min', 'x', 72], west: ['max', 'x', -72] };
   for (const [name, [end, axis, edge]] of Object.entries(sides)) {
     const s = p.children.find(c => c.userData.side === name);
     assert.ok(s, name + ' wall');
     const b = new THREE.Box3().setFromObject(s);
-    near(b[end][axis], edge, 1e-6, name + ' inner face');
-    near(b.max.y - b.min.y, 12, 1e-6, name + ' height');
+    near(b[end][axis], edge, 0.11, name + ' inner face');   // the bolt tips show 0.1 in
+    near(b.max.y, 12, 1e-6, name + ' height above the tiles');
     let panes = 0;
     s.traverse(o => { if (o.isMesh && o.material.userData.role === 'wall') panes++; });
     assert.equal(panes, 1, name + ' has a polycarbonate panel');
@@ -101,40 +192,45 @@ test('the perimeter is 12 in tall with its inner faces on the field edge', () =>
 });
 
 // ── Robot ───────────────────────────────────────────────────────────────────
-test('the robot is 18 × 18 in, about 14 in tall, and scales in x/z with cfg.robotSz', () => {
+test('the robot is 18 in long, 13.6 in tall at that size, stays in its footprint and scales with cfg.robotSz', () => {
   for (const size of [12, 18, 24]) {
     const r = FM.buildRobot(THREE, palette(), size, 'red');
     const b = FM.objectBox(THREE, r.group, true);
-    near(b.min.x, -size / 2, 0.5, size + ' in: left');
-    near(b.max.x, size / 2, 0.5, size + ' in: right');
-    near(b.min.z, -size / 2, 0.5, size + ' in: front');
+    const k = size / 18;
+    near(b.min.x, -8.33 * k, 0.1, size + ' in: left');          // 16.5 in wide over the pods
+    near(b.max.x, 8.33 * k, 0.1, size + ' in: right');
+    near(b.min.z, -size / 2, 0.9, size + ' in: front');         // the intake's star wheels reach just past the pods
     near(b.max.z, size / 2, 0.5, size + ' in: back');
     near(b.min.y, 0, 0.05, size + ' in: wheels on the tiles');
-    near(b.max.y, 14, 0.5, size + ' in: height');
+    near(b.max.y, 1.89 + (13.6 - 1.89) * k, 0.2, size + ' in: height');
     assert.equal(r.rollers.isInstancedMesh, true);
     assert.equal(r.rollers.count, 4 * FM.ROBOT.rollers, 'all rollers in one InstancedMesh');
   }
 });
 
-test('the bumper is at the front (−z) in the alliance colour', () => {
+test('the number plates, one each side, carry the alliance colour', () => {
   const pal = palette();
   const r = FM.buildRobot(THREE, pal, 18, 'red');
-  const b = new THREE.Box3().setFromObject(r.bumper);
-  assert.ok(b.max.z < -8, 'bumper at the front: ' + b.max.z);
-  assert.equal(r.bumper.material, pal.material('allianceRed'));
+  const b = FM.objectBox(THREE, r.bumper);
+  near(b.min.x, -b.max.x, 1e-6, 'one on each side');
+  assert.ok(b.max.x > 5 && b.min.y > 4.3, 'on the panels above the wheels');
+  const mats = () => { const m = []; r.bumper.traverse(o => { if (o.isMesh) m.push(o.material); }); return m; };
+  assert.ok(mats().length && mats().every(m => m === pal.material('allianceRed')));
   r.setAlliance('blue');
-  assert.equal(r.bumper.material, pal.material('allianceBlue'));
+  assert.ok(mats().every(m => m === pal.material('allianceBlue')));
+  assert.equal(FM.buildRobot(THREE, pal, 18, 'blue').bumper.children[0].material, pal.material('allianceBlue'), 'built blue');
 });
 
-test('wheels sit outside the chassis rails and inside the footprint', () => {
-  const r = FM.buildRobot(THREE, palette(), 18, 'red');
-  r.group.updateMatrixWorld(true);
-  const rails = ['rail-left', 'rail-right'].map(n => new THREE.Box3().setFromObject(r.group.getObjectByName(n)));
-  for (const w of r.spec.wheels) {
-    const inner = Math.abs(w.x) - FM.ROBOT.wheelHalfWidth;
-    const railOuter = Math.max(...rails.map(b => Math.max(Math.abs(b.min.x), Math.abs(b.max.x))));
-    assert.ok(inner > railOuter, `${w.id}: wheel inner face ${inner.toFixed(2)} outside rail ${railOuter.toFixed(2)}`);
-    assert.ok(Math.abs(w.x) + FM.ROBOT.wheelHalfWidth <= 9 + 1e-9, w.id + ' inside the footprint');
+test('wheels sit between the plates of their drive pod, at every size', () => {
+  for (const size of [12, 18, 24]) {
+    const r = FM.buildRobot(THREE, palette(), size, 'red'), k = size / 18;
+    for (const w of r.spec.wheels) {
+      const pod = r.spec.parts.find(p => p.name === (w.x < 0 ? 'pod-left' : 'pod-right'));
+      assert.ok(w.z > pod.min[2] && w.z < pod.max[2], w.id + ' along its pod');
+      const inner = Math.min(Math.abs(pod.min[0]), Math.abs(pod.max[0])), outer = Math.max(Math.abs(pod.min[0]), Math.abs(pod.max[0]));
+      near(Math.abs(w.x), (inner + outer) / 2, 0.2 * k, w.id + ' centred in its pod');
+      if (size >= 18) assert.ok(Math.abs(w.x) - 0.875 > inner + 0.3 && Math.abs(w.x) + 0.875 < outer - 0.3, w.id + ' clears both plates');
+    }
   }
 });
 
@@ -268,6 +364,23 @@ test('chase camera sits behind and above the robot and follows its heading', () 
   assert.equal(FM.chasePose({ x: -48, z: 40, hdg: 0 }, null, 0, [FM.zoneBox(hive)]).position.y, FM.CHASE.up, 'not raised elsewhere');
 });
 
+test('chase camera follows the robot under the HIVE, below the cells, and only then', () => {
+  const zone = ZONES.find(z => /HIVE/.test(z.name)), box = FM.cameraBox(zone), at = p => FM.chasePose(p, null, 0, [box]).position.y;
+  const r = roleBoxes(FM.buildElement(THREE, palette(), zone));
+  const lowest = Math.min(...['hiveCellRed', 'hiveCellBlue', 'cellSkin', 'sign'].map(k => r[k].min.y));
+  assert.ok(box.under > 12.2 && box.under < lowest - 2, `${box.under} is above the walls and below the cells (${lowest.toFixed(1)})`);
+  for (const x of [0, 24, 40]) assert.equal(at({ x, z: 0, hdg: 90 }), box.under, 'driving out east at x ' + x);
+  assert.equal(at({ x: 60, z: 0, hdg: 90 }) , box.under, 'camera still beneath');
+  for (const p of [{ x: -48, z: 40, hdg: 0 }, { x: 39, z: 0, hdg: 0 }, { x: -40, z: 0, hdg: 90 }]) assert.equal(at(p), FM.CHASE.up, 'usual height at ' + JSON.stringify(p));
+  // at full speed (78 in/s) it is down before it reaches the cells, with its smoothing
+  let st = FM.chasePose({ x: -60, z: 0, hdg: 90 }, null, 0, [box]).state;
+  for (let x = -60; x < 90; x += 78 / 60) {
+    const c = FM.chasePose({ x, z: 0, hdg: 90 }, st, 1 / 60, [box]);
+    st = c.state;
+    if (c.position.x > box.minX && c.position.x < box.maxX) assert.ok(c.position.y < lowest - 0.5, `at x ${c.position.x.toFixed(0)}: ${c.position.y.toFixed(1)}`);
+  }
+});
+
 // Sight lines from the chase camera, in the robot's frame (x right, z forward = −z world).
 function sightHeightAt(cam, point, zAt) {
   // height of the segment camera → point where it crosses robot-frame z = zAt (z is "behind" positive here)
@@ -275,7 +388,7 @@ function sightHeightAt(cam, point, zAt) {
   return point.y + t * (cam.y - point.y);
 }
 
-test('chase framing: the whole robot, two tiles ahead and the next checkpoint are in view; the uprights hide nothing ahead', () => {
+test('chase framing: the whole robot, two tiles ahead and the next checkpoint are in view; the launcher hides nothing a tile ahead', () => {
   const spec = FM.robotSpec(18);
   const p = FM.chasePose({ x: 0, z: 0, hdg: 0 }, null, 0);
   const cam = new THREE.PerspectiveCamera(p.fov, 1, 1, 3000);       // the 3D canvas is square at every size
@@ -289,15 +402,18 @@ test('chase framing: the whole robot, two tiles ahead and the next checkpoint ar
   }
   assert.ok(inView(0, 0, -48 - 9), 'two tiles ahead of the bumper');
   assert.ok(inView(0, 0, -96) && inView(0, FM.TARGET.height, -96), 'a checkpoint 8 ft ahead, pillar and halo');
-  // the uprights stand at the back corners; ground further than 18 in ahead in their lanes is never behind them
-  const up = spec.parts.find(q => q.name === 'upright-left');
+  // the launcher is the only tall part; the ground from a tile ahead of the robot is never behind it
+  const top = spec.parts.find(q => q.name === 'launcher');
   const camLocal = { y: p.position.y, z: p.position.z };              // robot at the origin facing −z
-  for (const ahead of [18, 24, 48, 96]) {
-    const h = sightHeightAt(camLocal, { y: 0, z: -ahead }, up.max[2]);
-    assert.ok(h > up.max[1], `ground ${ahead} in ahead clears the uprights (${h.toFixed(1)} > ${up.max[1]})`);
+  const shape = [[-1.6, 9.6], [4.4, 12.95], [7.3, 13.6], [8.85, 13.6]];   // its sloped top, z and height
+  for (const ahead of [33, 48, 96]) {
+    for (const [z, y] of shape) {
+      const h = sightHeightAt(camLocal, { y: 0, z: -ahead }, z);
+      assert.ok(h > y, `ground ${ahead} in ahead clears the launcher at z ${z} (${h.toFixed(1)} > ${y})`);
+    }
   }
-  assert.ok(up.max[0] - up.min[0] <= 1.01, 'slim uprights');
-  near(up.max[2], 9 - 0.2, 1e-9, 'on the back edge');
+  assert.ok(top.max[0] - top.min[0] < 4.5, 'a narrow launcher');
+  assert.ok(spec.parts.every(q => q.max[1] <= FM.ROBOT.height), 'nothing taller than the robot');
 });
 
 test('driver stations stand behind the south wall at eye height, red west and blue east', () => {
@@ -337,9 +453,10 @@ test('every --sim-* token exists in both themes and parses as a colour', () => {
   const light = tokenBlock(css, ':root'), dark = tokenBlock(css, 'html:not(.light)');
   const names = block => new Map([...block.matchAll(/(--sim-[a-z-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
   const L = names(light), D = names(dark);
-  const wanted = [...Object.values(FM.ROLES), ...Object.values(FM.LIGHT_TOKENS), ...FM.RESERVED_TOKENS];
-  const required = ['--sim-wall', '--sim-post', '--sim-hive', '--sim-hive-cell-red', '--sim-hive-cell-blue', '--sim-flower', '--sim-flower-centre',
-    '--sim-chassis', '--sim-plate', '--sim-wheel', '--sim-roller', '--sim-hub', '--sim-battery', '--sim-alliance-red', '--sim-alliance-blue',
+  const wanted = [...Object.values(FM.ROLES), ...Object.values(FM.LIGHT_TOKENS), ...FM.RESERVED_TOKENS,
+    '--sim-tile', '--sim-tile-seam', '--sim-tile-light'];   // painted by view3d.js paintFloor()
+  const required = ['--sim-wall', '--sim-post', '--sim-frame', '--sim-hive-cell-red', '--sim-hive-cell-blue', '--sim-cell-skin', '--sim-flower', '--sim-stem',
+    '--sim-pollen', '--sim-nectar-red', '--sim-nectar-blue', '--sim-tape-red', '--sim-tape-blue', '--sim-ground', '--sim-robot-plate', '--sim-wheel', '--sim-roller', '--sim-hub', '--sim-alliance-red', '--sim-alliance-blue',
     '--sim-path', '--sim-corridor', '--sim-checkpoint', '--sim-checkpoint-target', '--sim-ghost', '--sim-ghost-pb', '--sim-split-ahead', '--sim-split-behind'];
   for (const t of required) assert.ok(wanted.includes(t), t + ' is used or reserved');
   for (const t of wanted) {
@@ -349,6 +466,7 @@ test('every --sim-* token exists in both themes and parses as a colour', () => {
     assert.ok(FM.parseCssColor(D.get(t)), t + ' (dark) parses: ' + D.get(t));
   }
   assert.deepEqual([...L.keys()].sort(), [...D.keys()].sort(), 'the same --sim-* tokens in both themes');
+  assert.deepEqual([...L.keys()].filter(t => !wanted.includes(t)), [], 'no token is left over');
   // view3d.js asks for exactly these (plus --bg)
   const v3d = read('js/teleop/view3d.js');
   for (const m of v3d.matchAll(/'(--[a-z-]+)'/g)) assert.ok(m[1] === '--bg' || L.has(m[1]), m[1] + ' is a token');
@@ -363,16 +481,16 @@ test('no hex colour literals in the 3D view or its models', () => {
 });
 
 test('the palette shows a token exactly: sRGB in, linear material colour, transparency from alpha', () => {
-  const pal = FM.makePalette(THREE, { chassis: { r: 0.5, g: 0.25, b: 1, a: 1 }, wall: { r: 1, g: 1, b: 1, a: 0.2 } });
-  const m = pal.material('chassis');
+  const pal = FM.makePalette(THREE, { frame: { r: 0.5, g: 0.25, b: 1, a: 1 }, wall: { r: 1, g: 1, b: 1, a: 0.2 } });
+  const m = pal.material('frame');
   const back = m.color.clone().convertLinearToSRGB();
   near(back.r, 0.5, 1e-4, 'r'); near(back.g, 0.25, 1e-4, 'g'); near(back.b, 1, 1e-4, 'b');
   assert.ok(m.color.r < 0.5, 'stored linear');
   assert.equal(m.transparent, false);
   const w = pal.material('wall');
   assert.equal(w.transparent, true); near(w.opacity, 0.2, 1e-9, 'wall opacity'); assert.equal(w.depthWrite, false);
-  pal.update({ chassis: { r: 0, g: 0, b: 0, a: 1 } });
-  assert.equal(pal.material('chassis'), m, 'same material, re-coloured');
+  pal.update({ frame: { r: 0, g: 0, b: 0, a: 1 } });
+  assert.equal(pal.material('frame'), m, 'same material, re-coloured');
   assert.equal(m.color.r, 0);
 });
 
@@ -598,8 +716,8 @@ test('PerfLadder.skip drops samples (entering 3D, resizes)', () => {
 });
 
 test('tier settings: device pixels (≤ 2) and soft shadows at 0, then down to 0.75× with no shadows', () => {
-  assert.deepEqual(plain(FM.tierSettings(0, 3)), { pixelRatio: 2, shadows: 'soft', shadowMap: 1024, rollers: true });
-  assert.deepEqual(plain(FM.tierSettings(0, 1)), { pixelRatio: 1, shadows: 'soft', shadowMap: 1024, rollers: true });
+  assert.deepEqual(plain(FM.tierSettings(0, 3)), { pixelRatio: 2, shadows: 'soft', shadowMap: 2048, rollers: true });
+  assert.deepEqual(plain(FM.tierSettings(0, 1)), { pixelRatio: 1, shadows: 'soft', shadowMap: 2048, rollers: true });
   assert.equal(FM.tierSettings(1, 2).pixelRatio, 1);
   assert.deepEqual(plain(FM.tierSettings(2, 2)), { pixelRatio: 1, shadows: 'basic', shadowMap: 512, rollers: true });
   assert.deepEqual(plain(FM.tierSettings(3, 2)), { pixelRatio: 1, shadows: 'off', shadowMap: 0, rollers: false });

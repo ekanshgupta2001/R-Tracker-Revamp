@@ -1,5 +1,5 @@
-// Home: greeting, the TeleOp hero (next level, its route, progress), the curriculum
-// stepper, the three tool cards, the day/night button, and the TeleOp #level-N link.
+// Home: greeting (or the first-visit welcome), the TeleOp card (next level, its route),
+// the curriculum card (phase, line of nine), the three tool panes, the day/night button, and the TeleOp #level-N link.
 import { test, expect } from '@playwright/test';
 import { makeYearState, seedState } from './helpers/state.js';
 
@@ -7,32 +7,40 @@ test.beforeEach(async ({ page }) => {
   page.on('dialog', d => d.accept());
 });
 
-test('fresh tab: greeting without a name, Level 1 hero, phase 0 current, three tools', async ({ page }) => {
+test('fresh tab: the welcome, Level 1, phase 0, three tools', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/', { waitUntil: 'load' });
 
-  await expect(page.locator('#home-greeting-title')).toHaveText(/^Good (morning|afternoon|evening)\.$/);
-  await expect(page.locator('#hero-level-pill')).toHaveText('Level 1 / 12');
+  await expect(page.locator('#home-greeting-title')).toHaveText('Welcome to R-Tracker.');
+  await expect(page.locator('#home-greeting-sub')).toContainText('Nothing is sent anywhere.');
+  await expect(page.locator('#home-import-btn')).toBeHidden();     // the bar offers "Open a progress file"
+  await expect(page.locator('#hero-level-kicker')).toHaveText('TeleOp practice · Level 1 of 12');
   await expect(page.locator('#hero-level-name')).toHaveText('Straight Shot');
   await expect(page.locator('#hero-cta')).toHaveAttribute('href', 'pages/teleop.html#level-1');
   await expect(page.locator('#hero-cta-text')).toHaveText('Start Level 1');
-  await expect(page.locator('#hero-progress')).toHaveText('0 / 12');
   expect(await page.locator('#hero-route').getAttribute('points')).toMatch(/^[\d.]+,[\d.]+ [\d.]+,[\d.]+$/);
 
-  await expect(page.locator('#home-stepper .step')).toHaveCount(9);
-  await expect(page.locator('#home-stepper .step-current')).toHaveCount(1);
-  await expect(page.locator('#home-stepper .step').nth(0)).toHaveClass(/step-current/);
-  await expect(page.locator('#home-curr-current')).toHaveText('Phase 0 • Java Readiness');
+  await expect(page.locator('#home-phases li')).toHaveCount(9);
+  await expect(page.locator('#home-phases .is-done, #home-phases .is-now')).toHaveCount(0);
+  await expect(page.locator('#home-phases')).toHaveAttribute('aria-label', '0 of 9 phases complete');
+  await expect(page.locator('#home-curr-kicker')).toHaveText('Curriculum · Phase 0');
+  await expect(page.locator('#home-curr-current')).toHaveText('Java Readiness');
+  await expect(page.locator('#home-curr-cta-text')).toHaveText('Start the quiz');
 
   for (const [id, href] of [['tile-pathplanner', 'pages/pathplanner.html'], ['tile-strategy', 'pages/strategy.html'], ['tile-report', 'pages/report.html']]) {
     await expect(page.locator('#' + id)).toHaveAttribute('href', href);
   }
-  await expect(page.locator('#tile-report-status')).toHaveText('Drive a level to get a rating and track your progress.');
+
+  // "Start fresh" swaps the welcome for the greeting and brings Import back
+  await page.click('#rt-first-run .first-run-btn.primary');
+  await expect(page.locator('#home-greeting-title')).toHaveText(/^Good (morning|afternoon|evening)\.$/);
+  await expect(page.locator('#rt-first-run')).toBeHidden();
+  await expect(page.locator('#home-import-btn')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test('seeded progress: the next level, par time, stepper and rating', async ({ page }) => {
+test('seeded progress: the next level and the current phase', async ({ page }) => {
   await page.goto('/', { waitUntil: 'load' });
   const state = makeYearState();
   state.profile.displayName = 'Sam';
@@ -41,18 +49,17 @@ test('seeded progress: the next level, par time, stepper and rating', async ({ p
 
   await expect(page.locator('#home-greeting-title')).toHaveText(/^Good (morning|afternoon|evening), Sam\.$/);
   // levels 1–9 carry stars, so level 10 is next
-  await expect(page.locator('#hero-level-pill')).toHaveText('Level 10 / 12');
+  await expect(page.locator('#hero-level-kicker')).toHaveText('TeleOp practice · Level 10 of 12');
   await expect(page.locator('#hero-level-name')).toHaveText('Speed Demon');
   await expect(page.locator('#hero-cta-text')).toHaveText('Continue Level 10');
   await expect(page.locator('#hero-cta')).toHaveAttribute('href', 'pages/teleop.html#level-10');
-  await expect(page.locator('#hero-progress')).toHaveText('9 / 12');
-  const par = await page.evaluate(() => (window.RT_LEVEL_TABLE.get(10).parTimeMs / 1000).toFixed(1));
-  await expect(page.locator('#hero-par')).toHaveText('≈ ' + par + ' s');
 
-  await expect(page.locator('#home-stepper .step-done')).toHaveCount(3);
-  await expect(page.locator('#home-stepper .step').nth(3)).toHaveClass(/step-current/);
-  await expect(page.locator('#home-curr-current')).toHaveText('Phase 3 • Make It Smart');
-  await expect(page.locator('#tile-report-status')).toContainText('Rating 74 · grade C');
+  await expect(page.locator('#home-phases .is-done')).toHaveCount(3);
+  await expect(page.locator('#home-phases li').nth(3)).toHaveClass('is-now');
+  await expect(page.locator('#home-phases')).toHaveAttribute('aria-label', '3 of 9 phases complete');
+  await expect(page.locator('#home-curr-kicker')).toHaveText('Curriculum · Phase 3');
+  await expect(page.locator('#home-curr-current')).toHaveText('Make It Smart');
+  await expect(page.locator('#home-curr-cta-text')).toHaveText('Continue Phase 3');
 });
 
 test('untrusted state values never reach the DOM as markup', async ({ page }) => {
@@ -61,7 +68,6 @@ test('untrusted state values never reach the DOM as markup', async ({ page }) =>
     window.RTStore.update(function (s) {
       s.profile.displayName = '<img src=x onerror="window.__pwned=1">';
       s.curriculum.phases.phase0.status = '<b>verified</b>';
-      s.driver.stats.grade = '<b>S</b>';
       s.driver.runs.push({ levelId: 1, completed: true, timeMs: 1800, pathAccuracy: 90, collisions: 0 });
     }, { silent: true });
     window.renderHome();
@@ -69,8 +75,7 @@ test('untrusted state values never reach the DOM as markup', async ({ page }) =>
   expect(await page.locator('.home-content img, .home-content b').count()).toBe(0);
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   await expect(page.locator('#home-greeting-title')).toContainText('<img');       // shown as text
-  await expect(page.locator('#home-stepper .step').nth(0)).toHaveClass(/step-current/);   // bad status → locked
-  await expect(page.locator('#tile-report-status')).toHaveText('Drive a level to get a rating and track your progress.');
+  await expect(page.locator('#home-curr-current')).toHaveText('Java Readiness');       // bad status → locked
 });
 
 test('the day/night button toggles the theme and relabels itself', async ({ page }) => {
@@ -97,7 +102,7 @@ test('no horizontal scroll on a phone', async ({ page }) => {
 });
 
 // Home scales with the window (one fluid unit, css/home.css): on laptop and desktop
-// sizes everything down to the tool cards is on screen with no scrolling.
+// sizes everything down to the cards is on screen with no scrolling.
 test('the whole page fits the window on laptop and desktop sizes', async ({ page }) => {
   await page.goto('/', { waitUntil: 'load' });
   await seedState(page, makeYearState());
@@ -107,29 +112,28 @@ test('the whole page fits the window on laptop and desktop sizes', async ({ page
     await page.waitForFunction(() => document.documentElement.getAttribute('data-intro') === 'done');
     const fit = await page.evaluate(() => {
       const wrap = document.querySelector('.main-wrap');
-      const last = document.querySelector('.tool-row').getBoundingClientRect();
+      const last = document.querySelector('.home-cards').getBoundingClientRect();
       return { scroll: wrap.scrollHeight - wrap.clientHeight, bottom: last.bottom, vh: window.innerHeight };
     });
     expect(fit.scroll, `${w}x${h} scrolls`).toBeLessThanOrEqual(0);
-    expect(fit.bottom, `${w}x${h} tool cards cut off`).toBeLessThanOrEqual(fit.vh);
+    expect(fit.bottom, `${w}x${h} cards cut off`).toBeLessThanOrEqual(fit.vh);
   }
 });
 
-test('a fresh tab fits at 1440×900 with the welcome card beside the greeting', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/', { waitUntil: 'load' });
-  await expect(page.locator('#rt-first-run')).toBeVisible();
-  await page.waitForFunction(() => document.documentElement.getAttribute('data-intro') === 'done');
-  const bottom = await page.evaluate(() => document.querySelector('.tool-row').getBoundingClientRect().bottom);
-  expect(bottom).toBeLessThanOrEqual(900);
-  // the welcome card sits beside the greeting, level with it
-  const r = await page.evaluate(() => {
-    const h = document.getElementById('home-greeting-title').getBoundingClientRect();
-    const c = document.getElementById('rt-first-run').getBoundingClientRect();
-    return { hTop: h.top, hBottom: h.bottom, hRight: h.right, cTop: c.top, cLeft: c.left };
-  });
-  expect(r.cLeft).toBeGreaterThan(r.hRight);
-  expect(r.cTop).toBeLessThan(r.hBottom);
+test('a fresh tab fits at 1440×900 and 1280×720 with the first-run bar under the welcome', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/', { waitUntil: 'load' });
+    await expect(page.locator('#rt-first-run')).toBeVisible();
+    await page.waitForFunction(() => document.documentElement.getAttribute('data-intro') === 'done');
+    const r = await page.evaluate(() => {
+      const box = s => document.querySelector(s).getBoundingClientRect();
+      return { greeting: box('.home-greeting').bottom, bar: box('#rt-first-run').top, barEnd: box('#rt-first-run').bottom, cards: box('.home-cards').top, end: box('.home-cards').bottom };
+    });
+    expect(r.bar).toBeGreaterThanOrEqual(r.greeting);
+    expect(r.cards).toBeGreaterThanOrEqual(r.barEnd);
+    expect(r.end, `${width}x${height}`).toBeLessThanOrEqual(height);
+  }
 });
 
 test('teleop.html#level-1 opens level 1 in levels mode and clears the hash', async ({ page }) => {
@@ -152,7 +156,7 @@ test('teleop.html#level-1 opens level 1 in levels mode and clears the hash', asy
 test('the entrance settles on the natural layout and the pointer drives the parallax', async ({ page }) => {
   await page.goto('/', { waitUntil: 'load' });
   await page.waitForFunction(() => document.documentElement.getAttribute('data-intro') === 'done', null, { timeout: 5000 });
-  const settled = await page.evaluate(() => ['#home-hero-teleop', '#home-curriculum', '.tool-card', '.home-greeting p'].map(sel => {
+  const settled = await page.evaluate(() => ['#home-hero-teleop', '#home-curriculum', '.home-tool', '.home-greeting p'].map(sel => {
     const cs = getComputedStyle(document.querySelector(sel));
     return { sel, opacity: cs.opacity, transform: cs.transform };
   }));

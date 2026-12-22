@@ -13,13 +13,15 @@ const DT = 1 / 60;
 
 // fieldFt: the real field is 12 ft; the open-field tests use a huge one so a 3 s run
 // at full speed (≈ 20 ft) never reaches a wall.
-function makeSim(fieldFt = 1e6) {
+// elements: load the real field elements (js/teleop/robot.js) instead of an empty field.
+function makeSim(fieldFt = 1e6, elements = false) {
   const gp = { axes: [0, 0, 0, 0] };
   const sb = { console, navigator: { getGamepads: () => [gp] } };
   vm.createContext(sb);
   // what field.js / robot.js / levels.js / input.js declare (they bind the DOM at load)
-  vm.runInContext(`const FIELD_FT = ${fieldFt}; const COLLISION_ZONES = []; let appMode = 'levels';
+  vm.runInContext(`const FIELD_FT = ${fieldFt}; ${elements ? '' : 'const COLLISION_ZONES = [];'} let appMode = 'levels';
     let inp = { lx: 0, ly: 0, rx: 0 }, keys = {}, gpIdx = 0, inputBuffer = [], inputTime = 0, touchInp = { lx: 0, ly: 0, rx: 0, left: false, right: false };`, sb);
+  if (elements) vm.runInContext(read('js/teleop/robot.js'), sb, { filename: 'js/teleop/robot.js' });
   vm.runInContext(read('js/teleop/drive.js'), sb, { filename: 'js/teleop/drive.js' });
   vm.runInContext(read('js/level-table.js').replace(/window\.RT_LEVEL_TABLE\s*=/, 'globalThis.RT_LEVEL_TABLE ='), sb, { filename: 'js/level-table.js' });
   const step = vm.runInContext(`(function (dt) { updateBot(dt); return { x: bot.x, y: bot.y, hdg: bot.hdg, vx: bot.actualVx, vy: bot.actualVy, omega: bot.actualOmega, vFwd: bot.vFwd, vStr: bot.vStr, speed: Math.hypot(bot.actualVx, bot.actualVy), mtr: Object.assign({}, mtr) }; })`, sb);
@@ -54,6 +56,33 @@ test('the defaults are the level table\'s DEFAULT_PHYSICS and match the slider m
     const g = grid(id);
     const k = (v - g.min) / g.step;
     assert.ok(Math.abs(k - Math.round(k)) < 1e-9, id + ' default ' + v + ' is off its step grid');
+  }
+});
+
+test('the HIVE: a robot drives under it from the east and west, and only its bars stop it', () => {
+  const E = [1, 0, 0, 0], W = [-1, 0, 0, 0], N = [0, -1, 0, 0], S = [0, 1, 0, 0];
+  for (const size of [12, 18, 24]) {
+    const sim = makeSim(12, true), half = size / 24;
+    sim.cfg.robotSz = size;
+    sim.setDrive('mecanum', 'field');
+    // straight through, both ways, off centre by as much as fits
+    for (const [from, stick, sign] of [[-4, E, 1], [4, W, -1]]) for (const y of [0, 1.55 - half, half - 1.55]) {
+      sim.reset(from, y, 0);
+      const r = sim.run(3, stick);
+      assert.ok(r.x * sign > 3.5, `${size} in robot at y ${y} got through: x ${r.x.toFixed(2)}`);
+      assert.ok(Math.abs(r.y - y) < 1e-6, 'without being pushed aside');
+    }
+    // the foot bars close the north and south, from outside and from underneath
+    sim.reset(0, -4, 0);
+    assert.ok(Math.abs(sim.run(2, N).y - (-24.72 / 12 - half)) < 0.05, 'stopped by the south foot bar');
+    sim.reset(0, 4, 0);
+    assert.ok(Math.abs(sim.run(2, S).y - (24.72 / 12 + half)) < 0.05, 'stopped by the north foot bar');
+    sim.reset(0, 0, 0);
+    const up = sim.run(2, N).y;
+    assert.ok(up > 0.3 && up <= 22.8 / 12 - half + 0.01, 'from underneath, stopped inside: ' + up.toFixed(2));
+    // a leg stops it too
+    sim.reset(-4, 1.5, 0);
+    assert.ok(sim.run(2, E).x < -1 - half, 'stopped by a leg');
   }
 });
 

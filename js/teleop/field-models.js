@@ -1,6 +1,6 @@
 // ── R-Tracker TeleOp — 3D models (field elements, robot, level overlay) ────────
 // Everything with a shape that the 3D view (js/teleop/view3d.js) draws: the robot,
-// the HIVE and the four FLOWERS, the perimeter and a level's path. DOM-free: the
+// the HIVE and the four FLOWERS, the perimeter, the tiles and tape, and a level's path. DOM-free: the
 // specs are numbers in inches, the builders take THREE and a palette and read no
 // DOM or CSS, and the helpers are pure, so tests/field-models.test.js runs all of
 // it in a Node vm with the vendored three.js.
@@ -25,24 +25,36 @@
 
   // ── Colour roles → CSS tokens ─────────────────────────────────────────────
   var ROLES = {
-    field: '--sim-field',                 // tint over the field picture (white = as drawn)
+    field: '--sim-field',                 // tint over the painted tiles (white = as painted)
     wall: '--sim-wall',                   // clear polycarbonate panels
     wallFrame: '--sim-wall-frame',        // perimeter top and bottom rails
     post: '--sim-post',                   // perimeter corner posts
-    hive: '--sim-hive',                   // HIVE frame (grey in the field image)
-    hiveAccent: '--sim-hive-accent',      // the yellow bars beside the HIVE spine
+    frame: '--sim-frame',                 // HIVE frame, tubes, FLOWER uprights: bare aluminium
+    casting: '--sim-casting',             // black moulded parts
+    steel: '--sim-steel',                 // bolts, axles
+    arm: '--sim-arm',                     // HIVE pivot plates
+    rod: '--sim-rod',                     // the rods at the CELL's shoulders
+    sign: '--sim-sign', letterInk: '--sim-letter-ink',
+    hiveAccent: '--sim-hive-accent',      // the sign's honeycomb
     hiveCellRed: '--sim-hive-cell-red',
     hiveCellBlue: '--sim-hive-cell-blue',
-    hiveCellInner: '--sim-hive-cell-inner',
-    flower: '--sim-flower',
-    flowerCentre: '--sim-flower-centre',
-    chassis: '--sim-chassis',             // aluminium channel
-    plate: '--sim-plate',                 // deck plate
+    cellSkin: '--sim-cell-skin',          // the CELL's clear sheets
+    tagWhite: '--sim-tag-white', tagBlack: '--sim-tag-black',
+    flower: '--sim-flower',               // FLOWER top ring
+    flowerBase: '--sim-flower-base',      // middle and bottom rings, wall bracket
+    stem: '--sim-stem', backstop: '--sim-backstop',
+    pollen: '--sim-pollen', pollenHole: '--sim-pollen-hole',
+    nectarRed: '--sim-nectar-red', nectarRedHole: '--sim-nectar-red-hole',
+    nectarBlue: '--sim-nectar-blue', nectarBlueHole: '--sim-nectar-blue-hole',
+    tapeRed: '--sim-tape-red', tapeBlue: '--sim-tape-blue',
+    ground: '--sim-ground',               // the floor outside the field
     wheel: '--sim-wheel',                 // wheel hubs and side plates
     roller: '--sim-roller',               // mecanum rollers, plain tyres
-    hub: '--sim-hub',                     // REV Control Hub
-    battery: '--sim-battery',
-    allianceRed: '--sim-alliance-red',    // front bumper
+    hub: '--sim-hub',                     // camera body
+    robotPlate: '--sim-robot-plate', print: '--sim-print', channel: '--sim-channel', sprocket: '--sim-sprocket', bracket: '--sim-bracket',
+    motor: '--sim-motor', flywheel: '--sim-flywheel',
+    plateText: '--sim-plate-text',
+    allianceRed: '--sim-alliance-red',    // the robot's number plates
     allianceBlue: '--sim-alliance-blue',
     stl: '--sim-stl',                     // an uploaded robot model
     path: '--sim-path',                   // level overlay
@@ -57,25 +69,35 @@
   // Sim tokens used outside the 3D scene: the checkpoint split chip on the level HUD (css/teleop.css).
   var RESERVED_TOKENS = ['--sim-split-ahead', '--sim-split-behind'];
 
-  // Surface per role. No environment map, so metalness stays low (it would only darken).
+  // Surface per role. view3d.js lights the scene with a small environment map, which is what
+  // the metal parts reflect.
   var SURFACES = {
     field: { roughness: 0.95 },
     wall: { roughness: 0.12, metalness: 0.05 },
     wallFrame: { roughness: 0.45, metalness: 0.25 },
     post: { roughness: 0.45, metalness: 0.25 },
-    hive: { roughness: 0.5, metalness: 0.25 },
-    hiveAccent: { roughness: 0.6 },
-    hiveCellRed: { roughness: 0.55, side: 'double' },
-    hiveCellBlue: { roughness: 0.55, side: 'double' },
-    hiveCellInner: { roughness: 0.7, side: 'double' },
-    flower: { roughness: 0.55 },
-    flowerCentre: { roughness: 0.8 },
-    chassis: { roughness: 0.38, metalness: 0.3 },
-    plate: { roughness: 0.7, metalness: 0.1 },
+    frame: { roughness: 0.4, metalness: 0.4 },
+    casting: { roughness: 0.62 },
+    steel: { roughness: 0.3, metalness: 0.85 },
+    arm: { roughness: 0.4, metalness: 0.4 },
+    rod: { roughness: 0.4, metalness: 0.5 },
+    sign: { roughness: 0.45 }, letterInk: { roughness: 0.5 },
+    hiveAccent: { roughness: 0.45 },
+    hiveCellRed: { roughness: 0.42 },
+    hiveCellBlue: { roughness: 0.42 },
+    cellSkin: { roughness: 0.08, side: 'double' },
+    tagWhite: { roughness: 0.7, side: 'double' }, tagBlack: { roughness: 0.7, side: 'double' },
+    flower: { roughness: 0.45 }, flowerBase: { roughness: 0.6 }, stem: { roughness: 0.32 }, backstop: { roughness: 0.45 },
+    pollen: { roughness: 0.42 }, pollenHole: { roughness: 1 },
+    nectarRed: { roughness: 0.42 }, nectarRedHole: { roughness: 1 },
+    nectarBlue: { roughness: 0.42 }, nectarBlueHole: { roughness: 1 },
+    tapeRed: { roughness: 0.85, offset: 1 }, tapeBlue: { roughness: 0.85, offset: 1 },
+    ground: { roughness: 1 },
+    robotPlate: { roughness: 0.42, metalness: 0.15 }, print: { roughness: 0.6 }, channel: { roughness: 0.42, metalness: 0.35 }, sprocket: { roughness: 0.4, metalness: 0.3 }, bracket: { roughness: 0.5 },
+    motor: { roughness: 0.35, metalness: 0.4 }, flywheel: { roughness: 0.75 }, plateText: { roughness: 0.5 },
     wheel: { roughness: 0.5, metalness: 0.2 },
     roller: { roughness: 0.85 },
     hub: { roughness: 0.6, metalness: 0.1 },
-    battery: { roughness: 0.75 },
     allianceRed: { roughness: 0.6 },
     allianceBlue: { roughness: 0.6 },
     stl: { roughness: 0.5, metalness: 0.2 },
@@ -193,40 +215,6 @@
     m.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     return m;
   }
-  // A cylinder whose axis runs along x (default along y).
-  function cylX(THREE, palette, role, radius, length, segments) {
-    var g = new THREE.CylinderGeometry(radius, radius, length, segments || 16);
-    g.rotateZ(Math.PI / 2);
-    return new THREE.Mesh(g, palette.material(role));
-  }
-  // A flat outline (points in plan: [x, z]) extruded upward from y0 to y1, with optional holes.
-  function prism(THREE, palette, role, outline, holes, y0, y1) {
-    function shapeOf(pts, Ctor) {
-      var sh = new Ctor();
-      // Shape coordinates are (x, −z): rotateX(−π/2) below maps the shape's y to −z and the extrusion to +y.
-      sh.moveTo(pts[0][0], -pts[0][1]);
-      for (var i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], -pts[i][1]);
-      sh.closePath();
-      return sh;
-    }
-    var shape = shapeOf(outline, THREE.Shape);
-    (holes || []).forEach(function (h) {
-      if (h.circle) {
-        var p = new THREE.Path();
-        p.absarc(h.circle[0], -h.circle[1], h.circle[2], 0, Math.PI * 2, true);
-        shape.holes.push(p);
-      } else shape.holes.push(shapeOf(h, THREE.Path));
-    });
-    var g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false, steps: 1, curveSegments: 20 });
-    g.rotateX(-Math.PI / 2);
-    g.translate(0, y0, 0);
-    return new THREE.Mesh(g, palette.material(role));
-  }
-  function shadows(obj, cast) {
-    obj.traverse(function (o) { if (o.isMesh) { o.castShadow = !!cast; o.receiveShadow = false; } });
-    return obj;
-  }
-
   // An object's world-space box. three r128's Box3.setFromObject ignores InstancedMesh
   // instance matrices; this one includes every instance. visibleOnly skips hidden parts.
   function objectBox(THREE, rootObj, visibleOnly) {
@@ -252,6 +240,135 @@
     return box;
   }
 
+  // ── Parts kit ─────────────────────────────────────────────────────────────
+  // Collects geometry by colour role and emits ONE merged mesh per role, so a detailed
+  // element costs a handful of draw calls. Everything is placed with a matrix.
+  function makeKit(THREE, palette) {
+    var bins = {};
+    var kit = {
+      add: function (role, geo, matrix) {
+        if (matrix) geo.applyMatrix4(matrix);
+        (bins[role] || (bins[role] = [])).push(geo);
+      },
+      box: function (role, min, max, matrix) {
+        var g = new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+        g.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+        kit.add(role, g, matrix);
+      },
+      // a square tube (w along `side`, h across it) from point a to point b
+      tube: function (role, a, b, w, h, side, matrix) {
+        var A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]);
+        var dir = B.clone().sub(A), len = dir.length();
+        var ez = dir.normalize();
+        var ex = new THREE.Vector3(side[0], side[1], side[2]);
+        ex.addScaledVector(ez, -ex.dot(ez)).normalize();
+        var ey = new THREE.Vector3().crossVectors(ez, ex);
+        var m = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(A.add(B).multiplyScalar(0.5));
+        var g = new THREE.BoxGeometry(w, h, len);
+        g.applyMatrix4(m);
+        kit.add(role, g, matrix);
+      },
+      // a round bar from a to b
+      rod: function (role, a, b, r0, r1, seg, matrix) {
+        var A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]);
+        var d = B.clone().sub(A), len = d.length();
+        var g = new THREE.CylinderGeometry(r1, r0, len, seg || 16);
+        g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(
+          new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())));
+        g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+        kit.add(role, g, matrix);
+      },
+      // an outline (Shape in x/y) extruded `depth` along +z
+      plate: function (role, shape, depth, matrix) {
+        kit.add(role, new THREE.ExtrudeGeometry(shape, { depth: depth, bevelEnabled: false, steps: 1, curveSegments: 10 }), matrix);
+      },
+      build: function (name) {
+        var g = new THREE.Group();
+        g.name = name || '';
+        Object.keys(bins).forEach(function (role) {
+          var m = new THREE.Mesh(mergeGeometries(THREE, bins[role]), palette.material(role));
+          m.name = role;
+          g.add(m);
+        });
+        return g;
+      }
+    };
+    return kit;
+  }
+
+  function mergeGeometries(THREE, list) {
+    var nv = 0, ni = 0;
+    list.forEach(function (g) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
+    var pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni), v = 0, k = 0;
+    list.forEach(function (g) {
+      var n = g.attributes.position.count, i;
+      pos.set(g.attributes.position.array, v * 3);
+      nor.set(g.attributes.normal.array, v * 3);
+      if (g.index) for (i = 0; i < g.index.count; i++) idx[k++] = g.index.array[i] + v;
+      else for (i = 0; i < n; i++) idx[k++] = i + v;
+      v += n;
+      g.dispose();
+    });
+    var out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
+
+  // A closed outline with rounded corners. pts: [x, y, radius].
+  function roundedPath(THREE, Ctor, pts) {
+    var p = new Ctor(), n = pts.length;
+    pts.forEach(function (c, i) {
+      var a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], r = c[2] || 0;
+      var la = Math.hypot(a[0] - c[0], a[1] - c[1]), lb = Math.hypot(b[0] - c[0], b[1] - c[1]);
+      var s = [c[0] + (a[0] - c[0]) * r / la, c[1] + (a[1] - c[1]) * r / la];
+      var e = [c[0] + (b[0] - c[0]) * r / lb, c[1] + (b[1] - c[1]) * r / lb];
+      if (i === 0) p.moveTo(s[0], s[1]); else p.lineTo(s[0], s[1]);
+      if (r > 0) p.quadraticCurveTo(c[0], c[1], e[0], e[1]);
+    });
+    p.closePath();
+    return p;
+  }
+
+  // Plain block lettering drawn as strokes (glyph box 0.7 × 1), for the frame's sign and
+  // the robot's number plates. Our own letters: not the game's or FIRST's logo artwork.
+  var GLYPHS = {
+    B: { w: 0.66, s: [[[0, 0], [0, 1], [0.48, 1], [0.64, 0.86], [0.64, 0.66], [0.48, 0.52], [0, 0.52]], [[0.48, 0.52], [0.66, 0.38], [0.66, 0.14], [0.5, 0], [0, 0]]] },
+    I: { w: 0, s: [[[0, 0], [0, 1]]] },
+    O: { w: 0.68, s: [[[0.18, 0], [0, 0.18], [0, 0.82], [0.18, 1], [0.5, 1], [0.68, 0.82], [0.68, 0.18], [0.5, 0], [0.18, 0]]] },
+    U: { w: 0.66, s: [[[0, 1], [0, 0.18], [0.18, 0], [0.48, 0], [0.66, 0.18], [0.66, 1]]] },
+    Z: { w: 0.62, s: [[[0, 1], [0.62, 1], [0, 0], [0.62, 0]]] },
+    0: { w: 0.6, s: [[[0.16, 0], [0, 0.18], [0, 0.82], [0.16, 1], [0.44, 1], [0.6, 0.82], [0.6, 0.18], [0.44, 0], [0.16, 0]]] },
+    2: { w: 0.6, s: [[[0, 0.82], [0.16, 1], [0.44, 1], [0.6, 0.84], [0.6, 0.64], [0, 0], [0.6, 0]]] },
+    5: { w: 0.6, s: [[[0.58, 1], [0.03, 1], [0, 0.56], [0.42, 0.6], [0.6, 0.44], [0.6, 0.16], [0.44, 0], [0.16, 0], [0, 0.14]]] },
+    7: { w: 0.6, s: [[[0, 1], [0.6, 1], [0.22, 0]]] }
+  };
+  // Text centred on the origin of the x/y plane, facing +z.
+  function letters(THREE, kit, role, text, height, weight, matrix) {
+    var gap = weight + 0.14, total = 0, r = weight / 2;
+    var chars = text.split('').map(function (c) { return GLYPHS[c]; }).filter(Boolean);
+    chars.forEach(function (g, i) { total += g.w + (i ? gap : 0); });
+    var x = -total / 2;
+    function put(g) { g.scale(height, height, 1); kit.add(role, g, matrix); }
+    chars.forEach(function (g) {
+      g.s.forEach(function (line) {
+        line.forEach(function (p, i) {
+          var c = new THREE.CircleGeometry(r, 10);
+          c.translate(x + p[0], p[1] - 0.5, 0);
+          put(c);
+          if (!i) return;
+          var q = line[i - 1], dx = p[0] - q[0], dy = p[1] - q[1];
+          var b = new THREE.PlaneGeometry(Math.hypot(dx, dy), weight);
+          b.rotateZ(Math.atan2(dy, dx));
+          b.translate(x + (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.5, 0);
+          put(b);
+        });
+      });
+      x += g.w + gap;
+    });
+  }
+
   // ── Field elements ────────────────────────────────────────────────────────
   // A collision zone (js/teleop/robot.js: feet from the centre, +y north, height in
   // inches) as a world box in inches.
@@ -263,34 +380,49 @@
     };
   }
 
-  // HIVE: only the recorded numbers (robot.js, Competition Manual §9: a 38.95 × 49.46 in
-  // base, 44 in tall, cells hung from pivots 43.95 in up, above robot height) and what
-  // the top-down field image (assets/biobuzz.webp, 1 px ≈ 0.115 in) shows: two end
-  // rails and a spine on the floor with braces from the corners, a post at each pivot,
-  // a pivot bar across the frame at each post, yellow bars beside the spine, and four
-  // pentagonal cells on each pivot bar (blue on the north bar pointing east, red on the
-  // south bar pointing west, light grey inside). In the image the cells overhang the
-  // base by ~6 in east or west; here they stay inside it, so the model's box is the
-  // collision zone (the overhang is not a recorded number).
+  // Sources for every number below: BIOBUZZ Competition Manual §9 (Figures 9-1 to 9-17),
+  // the Event Field Setup Guide (§8 tape, §9 hives, §11 staging) and the Initial Field
+  // Element Assembly Guide. "fig" = scaled off a dimensioned figure, ± 0.3 in.
+  // Which way round: the audience is EAST (+x), the red alliance area SOUTH, blue NORTH.
   var HIVE = {
-    member: 1.5,          // frame tube, square
-    pivotY: 43.95,        // pivot height (top of the pivot bar)
-    pivotR: 0.75,
-    pivotZ: 12.5,         // pivot bars ±12.5 in from the centre, read off the image
-    accentX: 2.9,         // yellow bars ±2.9 in from the spine (image)
-    accentW: 2.0,
-    // The cells' depth is not recorded, only that they hang above robot height (14 in):
-    // drawn 16 in deep from the pivot, so the low cameras see the field under them.
-    cellBottom: 27.95,
-    cellW: 8, cellLen: 20, cellPoint: 2.3, cellWall: 0.5,
-    cellX: [2.5, 11]      // inner edges of the two cells on each side of the spine
+    baseX: 38.95, baseZ: 49.46,        // frame depth × width at the tiles (Fig 9-8)
+    pivotY: 43.95,                     // pivot axis above the tiles (Fig 9-8)
+    pivotZ: 12.75,                     // HIVE centre to centre 25.5 (Fig 9-10)
+    tilt: 30,                          // degrees, either way (Fig 9-10)
+    reach: 42.91 / 2, gap: 18.84 / 2,  // CELL outer and inner faces from the pivot (Fig 9-9)
+    cell: { w: 20, peak: 14, shoulder: 7.61, floor: -1.6, rib: 0.6, ribDepth: 0.9 },   // Fig 9-11; floor and rib: fig
+    tube: 1.0, apexY: 42.2, apexX: 0.9, apexZ: 13.3,
+    sign: { y: 36.8, h: 6.2, top: 28.4, bottom: 31.4 },     // fig
+    overall: 66.2
   };
+  // 36h11 tag bits, one byte per row (6 data bits inside a black border; 1 = white).
+  var TAGS = {
+    30: '3640623a284e', 31: '2c782a4e5c68', 32: '0e4c18045e04', 33: '44583e202254',
+    34: '524a7e44184c', 35: '2a000656302c', 36: '7a74024c406c', 37: '163a045e6e6c',
+    38: '1c72646c0462', 39: '562c50385672', 40: '4876305c7c6a', 41: '5c64081a487a',
+    42: '6e5c2a204a16', 43: '501868283c36', 44: '14441c56584e', 45: '266c3e685a3e'
+  };
+  // First tag id of each CELL: [audience side (+x), scoring side (−x)] (manual §9.10)
+  var TAG_IDS = { red: [34, 30], blue: [38, 42] };
 
-  // FLOWER: robot.js gives 10 in along the wall × 6 in out, top ring 21.5 in up, 22 in
-  // tall. The image shows a yellow hexagon against the wall with a dark round centre
-  // and a yellow cross in it. Model: a post from the tiles, the hexagonal ring on top
-  // (cut by the wall, so it stays inside the 6 in), the dark centre and the cross.
-  var FLOWER = { ring: 21.5, post: 2.0, holeR: 1.6, holeV: 2.4 };
+  var FLOWER = {
+    top: 21.5, backstop: 1.25,         // top ring, backstop above it (Fig 9-12)
+    ringT: 0.43, holeBottom: 2.79 / 2, holeTop: 2.0,
+    retrieval: 3.55,                   // open height above the bottom ring
+    halfOut: 2.4, halfAlong: 2.98, corner: 2.3,   // ring outline: 2.40 to the flat; the rest fig
+    pipeR: 0.53, pipeOut: 1.7, pipeAlong: 1.95,   // fig (pipes stand clear of the 4 in bore)
+    wallGap: 0.35
+  };
+  var BALL = { pollen: 2.8 / 2, nectar: 3.6 / 2 };
+
+  // What the chase camera must keep clear of: the zone, except that the HIVE's CELLS reach
+  // further out and higher than its footprint. `under`: the height at which the camera
+  // passes below it, as the robot does (the CELLS start 20 in up).
+  function cameraBox(zone) {
+    var b = zoneBox(zone);
+    if (/^HIVE/i.test(zone.name)) return { minX: b.minX - 5, maxX: b.maxX + 5, minY: 0, maxY: HIVE.overall, minZ: b.minZ, maxZ: b.maxZ, under: 17 };
+    return b;
+  }
 
   function wallSide(zone) {
     var e = 0.05;
@@ -317,138 +449,369 @@
     return spec;
   }
 
-  function buildHive(THREE, palette, spec) {
-    var g = new THREE.Group();
-    var W = spec.width, L = spec.depth, H = spec.height, t = HIVE.member;
-    var hw = W / 2, hl = L / 2;
-    function add(m) { g.add(m); return m; }
-    // floor frame: end rails, spine, corner braces, yellow bars
-    add(boxMesh(THREE, palette, 'hive', [-hw, 0, -hl], [hw, t, -hl + t]));
-    add(boxMesh(THREE, palette, 'hive', [-hw, 0, hl - t], [hw, t, hl]));
-    add(boxMesh(THREE, palette, 'hive', [-t / 2, 0, -hl + t], [t / 2, t, hl - t]));
-    [-1, 1].forEach(function (sz) {
-      var pz = sz * HIVE.pivotZ;
-      [-1, 1].forEach(function (sx) {
-        var ax = sx * (hw - 1.2), az = sz * (hl - t);
-        var dx = -ax, dz = pz - az, len = Math.hypot(dx, dz);
-        var b = new THREE.Mesh(new THREE.BoxGeometry(1.0, t * 0.8, len), palette.material('hive'));
-        b.position.set(ax + dx / 2, t * 0.4, az + dz / 2);
-        b.rotation.y = Math.atan2(dx, dz);
-        add(b);
-      });
-      // post at the pivot, from the tiles to the top
-      add(boxMesh(THREE, palette, 'hive', [-t / 2 - 0.25, 0, pz - t / 2 - 0.25], [t / 2 + 0.25, H, pz + t / 2 + 0.25]));
-      // pivot bar across the frame, its top at the pivot height
-      var bar = cylX(THREE, palette, 'hive', HIVE.pivotR, W, 16);
-      bar.position.set(0, HIVE.pivotY - HIVE.pivotR, pz);
-      add(bar);
-    });
-    [-1, 1].forEach(function (sx) {
-      var cx = sx * HIVE.accentX;
-      add(boxMesh(THREE, palette, 'hiveAccent', [cx - HIVE.accentW / 2, 0, -HIVE.pivotZ], [cx + HIVE.accentW / 2, 2.0, HIVE.pivotZ]));
-    });
-    // cells: open pentagonal bins hung on the pivot bars, the bar running through their tops
-    var w = HIVE.cellW, len = HIVE.cellLen, p = HIVE.cellPoint, wall = HIVE.cellWall;
-    function pentagon(x0, x1, z0, z1, dir, pt) {
-      // dir +1: the point faces +x (east); -1: faces -x (west)
-      var zc = (z0 + z1) / 2;
-      if (dir > 0) return [[x0, z0], [x1 - pt, z0], [x1, zc], [x1 - pt, z1], [x0, z1]];
-      return [[x1, z0], [x1, z1], [x0 + pt, z1], [x0, zc], [x0 + pt, z0]];
+  // A perforated practice ball: the shell plus dark round holes lying on it.
+  var HOLES = (function () {
+    var out = [], n = 26, ga = Math.PI * (3 - Math.sqrt(5));
+    for (var i = 0; i < n; i++) {
+      var y = 1 - (i + 0.5) * 2 / n, r = Math.sqrt(1 - y * y);
+      out.push([Math.cos(i * ga) * r, y, Math.sin(i * ga) * r]);
     }
-    [{ sz: -1, role: 'hiveCellBlue', dir: 1 }, { sz: 1, role: 'hiveCellRed', dir: -1 }].forEach(function (half) {
-      var zc = half.sz * HIVE.pivotZ, z0 = zc - len / 2, z1 = zc + len / 2;
+    return out;
+  })();
+  function ball(THREE, kit, role, x, y, z, r, spin, matrix) {
+    var place = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(spin, spin * 1.7, spin * 0.6)).setPosition(x, y, z);
+    if (matrix) place.premultiply(matrix);
+    kit.add(role, new THREE.SphereGeometry(r, 28, 20), place);
+    var q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1), hr = r * 0.17;
+    HOLES.forEach(function (h) {
+      var n = new THREE.Vector3(h[0], h[1], h[2]);
+      var c = new THREE.CircleGeometry(hr, 10);
+      c.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q.setFromUnitVectors(zAxis, n)).setPosition(n.multiplyScalar(r * 1.0015)));
+      kit.add(role + 'Hole', c, place);
+    });
+  }
+
+  // The CELL's inside outline (w across, v up from the pivot), grown by `o`.
+  function cellOutline(o) {
+    var C = HIVE.cell, hw = C.w / 2, y0 = C.floor, sh = y0 + C.shoulder, pk = y0 + C.peak;
+    var slope = (pk - sh) / hw, lift = o * Math.sqrt(1 + slope * slope);
+    var shO = pk + lift - (hw + o) * slope;
+    return [[-hw - o, y0 - o, 1.5 + o], [hw + o, y0 - o, 1.5 + o], [hw + o, shO, 1.1 + o], [0, pk + lift, 1.1 + o], [-hw - o, shO, 1.1 + o]];
+  }
+
+  function buildHive(THREE, palette, spec) {
+    var H = HIVE, C = H.cell, t = H.tube, kit = makeKit(THREE, palette);
+    var fx = H.baseX / 2, fz = H.baseZ / 2;
+
+    // Frame: a foot bar and two legs on each side, black corner castings, a top bar.
+    [-1, 1].forEach(function (sz) {
+      var zf = sz * (fz - 0.55);
+      kit.box('frame', [-fx + 0.9, 0.05, zf - 0.13], [fx - 0.9, 2.1, zf + 0.13]);
+      kit.box('frame', [-fx + 0.9, 0.05, Math.min(zf, zf - sz * 1.4)], [fx - 0.9, 0.2, Math.max(zf, zf - sz * 1.4)]);
       [-1, 1].forEach(function (sx) {
-        HIVE.cellX.forEach(function (inner) {
-          var a = sx * inner, b = sx * (inner + w);
-          var x0 = Math.min(a, b), x1 = Math.max(a, b);
-          var outer = pentagon(x0, x1, z0, z1, half.dir, p);
-          var innerPts = pentagon(x0 + wall, x1 - wall, z0 + wall, z1 - wall, half.dir, p * (w - 2 * wall) / w);
-          // the hole runs the other way round for three's triangulator
-          var hole = innerPts.slice().reverse();
-          add(prism(THREE, palette, half.role, outer, [hole], HIVE.cellBottom, HIVE.pivotY));
-          add(prism(THREE, palette, 'hiveCellInner', innerPts, null, HIVE.cellBottom, HIVE.cellBottom + 0.4));
-        });
+        var foot = [sx * (fx - 0.75), 0.6, sz * (fz - 0.9)], apex = [sx * H.apexX, H.apexY, sz * H.apexZ];
+        kit.tube('frame', foot, apex, t, t, [0, 0, 1]);
+        var k = 0.055, f2 = [foot[0] + (apex[0] - foot[0]) * k, foot[1] + (apex[1] - foot[1]) * k, foot[2] + (apex[2] - foot[2]) * k];
+        kit.tube('casting', [foot[0], 0.05, foot[2]], f2, t + 0.42, t + 0.42, [0, 0, 1]);
+        var a2 = [apex[0] + (foot[0] - apex[0]) * 0.07, apex[1] + (foot[1] - apex[1]) * 0.07, apex[2] + (foot[2] - apex[2]) * 0.07];
+        kit.tube('casting', a2, apex, t + 0.36, t + 0.36, [0, 0, 1]);
+      });
+      // axle holder: two ears rising round the pivot
+      var ear = new THREE.Shape();
+      ear.moveTo(-1.7, 0); ear.lineTo(1.7, 0); ear.lineTo(0.95, 3.0); ear.lineTo(0.45, 3.6); ear.lineTo(-0.45, 3.6); ear.lineTo(-0.95, 3.0); ear.closePath();
+      [-1.5, 1.05].forEach(function (dz) {
+        kit.plate('casting', ear, 0.45, new THREE.Matrix4().makeTranslation(0, H.pivotY - 2.75, sz * H.pivotZ + dz));
+      });
+      kit.box('casting', [-1.5, H.pivotY - 3.3, sz * H.pivotZ - 1.5], [1.5, H.pivotY - 1.9, sz * H.pivotZ + 1.5]);
+      kit.rod('steel', [0, H.pivotY, sz * H.pivotZ - 1.75], [0, H.pivotY, sz * H.pivotZ + 1.75], 0.3, 0.3, 12);
+    });
+    kit.box('frame', [-t / 2, H.pivotY - 3.1, -H.pivotZ + 1.4], [t / 2, H.pivotY - 2.1, H.pivotZ - 1.4]);
+
+    // The sign on each slope of the frame.
+    var rise = H.apexY - 0.6, run = fx - 0.75 - H.apexX, slen = Math.hypot(rise, run);
+    [-1, 1].forEach(function (s) {
+      var S = H.sign, sn = run / slen, cs = rise / slen;
+      var cx = H.apexX + (H.apexY - S.y) * run / rise + 0.72;
+      var ex = new THREE.Vector3(0, 0, -s), ey = new THREE.Vector3(-s * sn, cs, 0), ez = new THREE.Vector3().crossVectors(ex, ey);
+      var M = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(s * cx, S.y, 0);
+      function at(d) { return M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, d)); }
+      var hb = S.bottom / 2, ht = S.top / 2, hh = S.h / 2;
+      var panel = roundedPath(THREE, THREE.Shape, [[-hb, -hh, 0.5], [hb, -hh, 0.5], [ht, hh, 0.5], [-ht, hh, 0.5]]);
+      kit.plate('sign', panel, 0.12, at(0));
+      // honeycomb ends
+      var R = 1.02, dx = R * Math.sqrt(3), dy = R * 1.5;
+      [-1, 1].forEach(function (e) {
+        var comb = new THREE.Shape();
+        comb.moveTo(e * hb, -hh + 0.05); comb.lineTo(e * ht, hh - 0.05); comb.lineTo(e * (ht - 3.1), hh - 0.05); comb.lineTo(e * (ht - 3.1), -hh + 0.05); comb.closePath();
+        kit.add('letterInk', new THREE.ShapeGeometry(comb), at(0.135));
+        for (var row = -2; row <= 2; row++) for (var col = -1; col <= 3; col++) {
+          var x = ht - 3.0 + 0.8 + col * dx + (row % 2 ? dx / 2 : 0), y = row * dy;
+          var edge = ht + (hb - ht) * (hh - y) / (2 * hh);
+          if (x + 0.8 > edge || x < ht - 2.4 || Math.abs(y) + R > hh + 0.15) continue;
+          var hex = new THREE.CircleGeometry(R * 0.86, 6);
+          hex.rotateZ(Math.PI / 6);
+          hex.translate(e * x, y, 0);
+          kit.add('hiveAccent', hex, at(0.15));
+        }
+      });
+      letters(THREE, kit, 'letterInk', 'BIOBUZZ', 2.9, 0.24, at(0.14));
+      [[-hb + 0.7, -hh + 0.6], [hb - 0.7, -hh + 0.6], [ht - 0.6, hh - 0.6], [-ht + 0.6, hh - 0.6]].forEach(function (p) {
+        kit.rod('steel', [p[0], p[1], 0.1], [p[0], p[1], 0.32], 0.24, 0.2, 10, at(0));
       });
     });
+
+    // The two HIVES. Local axes: u along the arm (world +x before tipping), v up, w = world z.
+    [{ team: 'red', sz: 1, up: 1 }, { team: 'blue', sz: -1, up: -1 }].forEach(function (hv) {
+      var rib = hv.team === 'red' ? 'hiveCellRed' : 'hiveCellBlue';
+      var M = new THREE.Matrix4().makeRotationZ(hv.up * H.tilt * Math.PI / 180);
+      M.setPosition(0, H.pivotY, hv.sz * H.pivotZ);
+      // pivot plates: two bent flat bars either side of the tubes
+      var top = [[-1.5, 0.55], [1.5, 0.55], [4.6, -1.65], [7.2, -1.65], [7.2, -2.75], [4.2, -2.75], [1.1, -0.6], [-1.1, -0.6], [-4.2, -2.75], [-7.2, -2.75], [-7.2, -1.65], [-4.6, -1.65]];
+      var plate = roundedPath(THREE, THREE.Shape, top.map(function (p) { return [p[0], p[1], 0.3]; }));
+      [-0.68, 0.56].forEach(function (dz) { kit.plate('arm', plate, 0.12, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, dz))); });
+      [-1, 1].forEach(function (s) {
+        [2.6, 3.6].forEach(function (u) { kit.box('casting', [s * u - 0.35, -1.9 + (3.6 - u) * 0.75, -0.55], [s * u + 0.35, -0.6 + (3.6 - u) * 0.75, 0.55], M); });
+        [[5.2, -2.2], [6.6, -2.2], [1.9, -0.35]].forEach(function (p) { kit.rod('steel', [s * p[0], p[1], -0.86], [s * p[0], p[1], 0.86], 0.2, 0.2, 8, M); });
+        // the CELL's base tube
+        kit.box('frame', [Math.min(s * 4.9, s * (H.reach - 0.1)), -2.7, -0.5], [Math.max(s * 4.9, s * (H.reach - 0.1)), -1.7, 0.5], M);
+
+        // two coloured ribs, the mounting boss under each
+        var shape = roundedPath(THREE, THREE.Shape, cellOutline(C.rib));
+        shape.holes.push(roundedPath(THREE, THREE.Path, cellOutline(0).slice().reverse()));
+        var boss = roundedPath(THREE, THREE.Shape, [[-1.5, -3.2, 0.3], [1.5, -3.2, 0.3], [4.6, C.floor - 0.35, 0.1], [-4.6, C.floor - 0.35, 0.1]]);
+        // shape x → w (world z), y → v, extrusion → −u: a rotation about v
+        var turn = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
+        [H.gap, H.reach - C.ribDepth].forEach(function (u0) {
+          var u1 = u0 + C.ribDepth, start = Math.max(s * u0, s * u1);
+          var m = M.clone().multiply(new THREE.Matrix4().makeTranslation(start, 0, 0)).multiply(turn);
+          kit.plate(rib, shape, C.ribDepth, m);
+          kit.plate(rib, boss, C.ribDepth, m);
+        });
+        // clear skins: wrapped round the ribs, and a flat one closing the pivot end
+        var pts = roundedPath(THREE, THREE.Shape, cellOutline(0.08)).getPoints(8);
+        var uA = s * (H.gap + 0.1), uB = s * (H.reach - 0.1);
+        var strip = new THREE.BufferGeometry(), P = [], I = [];
+        pts.forEach(function (p, i) {
+          P.push(uA, p.y, p.x, uB, p.y, p.x);
+          if (i) { var b = i * 2; I.push(b - 2, b - 1, b, b - 1, b + 1, b); }
+        });
+        strip.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+        strip.setIndex(I);
+        strip.computeVertexNormals();
+        kit.add('cellSkin', strip, M);
+        kit.add('cellSkin', new THREE.ShapeGeometry(roundedPath(THREE, THREE.Shape, cellOutline(0)), 6),
+          M.clone().multiply(new THREE.Matrix4().makeTranslation(s * (H.gap + 0.45), 0, 0)).multiply(turn));
+        // the rods at the shoulders, with their cable ties
+        [-1, 1].forEach(function (q) {
+          var w = q * (C.w / 2 - 0.15), v = C.floor + C.shoulder - 0.1;
+          kit.rod('rod', [s * (H.gap + 0.5), v, w], [s * (H.reach - 0.5), v, w], 0.24, 0.24, 8, M);
+          [3.2, 6, 8.8].forEach(function (d) { kit.rod(rib, [s * (H.gap + d - 0.09), v, w], [s * (H.gap + d + 0.09), v, w], 0.36, 0.36, 10, M); });
+        });
+        // AprilTag cluster under the floor, facing the tiles, colour strip toward the pivot
+        var ids = TAG_IDS[hv.team][s > 0 ? 0 : 1];
+        var sx = new THREE.Vector3(0, 0, -s), sy = new THREE.Vector3(s, 0, 0), sn2 = new THREE.Vector3(0, -1, 0);
+        var St = M.clone().multiply(new THREE.Matrix4().makeBasis(sx, sy, sn2).setPosition(s * (H.gap + 4.0), C.floor - 0.11, 0));
+        function quad(role, x0, y0, x1, y1, lift) {
+          var g = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
+          g.translate((x0 + x1) / 2, (y0 + y1) / 2, lift);
+          kit.add(role, g, St);
+        }
+        quad('tagWhite', -8.5, -2.1, 8.5, 2.55, 0);
+        quad(rib, -8.5, -2.6, 8.5, -2.1, 0);
+        [-6.55, -2.8, 2.8, 6.55].forEach(function (cx, k) {
+          var hex = TAGS[ids + k], c = 3.25 / 8, x0 = cx - 1.625, yTop = 0.25 + 1.625;
+          for (var r = 0; r < 8; r++) {
+            var bits = r === 0 || r === 7 ? 0 : parseInt(hex.substr((r - 1) * 2, 2), 16), from = -1;
+            for (var j = 0; j <= 8; j++) {
+              var black = j < 8 && !((bits >> (7 - j)) & 1);
+              if (black && from < 0) from = j;
+              if (!black && from >= 0) { quad('tagBlack', x0 + from * c, yTop - (r + 1) * c, x0 + j * c, yTop - r * c, 0.02); from = -1; }
+            }
+          }
+        });
+        // three NECTAR start in the raised CELL, against its back and its outer side wall
+        if (s === hv.up) {
+          for (var n = 0; n < 3; n++) {
+            var rr = BALL.nectar;
+            ball(THREE, kit, hv.team === 'red' ? 'nectarRed' : 'nectarBlue',
+              s * (H.gap + 0.55 + rr), C.floor + rr + 0.05, hv.sz * (C.w / 2 - 0.25 - rr - n * (2 * rr + 0.05)), rr, n * 1.3 + 0.4, M);
+          }
+        }
+      });
+    });
+    var g = kit.build('hive');
     g.position.set(spec.centre.x, 0, spec.centre.z);
     return g;
   }
 
   function buildFlower(THREE, palette, spec) {
-    var g = new THREE.Group();
-    var half = spec.along / 2, out = spec.out, H = spec.height;
-    // regular hexagon, vertex to vertex = the length along the wall, its far flat 'out' from the wall
-    var c = out - Math.sqrt(3) / 2 * half;          // centre, measured out from the wall
-    var hx = half, hy = Math.sqrt(3) / 2 * half;
-    var cut = c < hy ? half - (half / 2) * (c / hy) : half / 2;   // where the wall cuts the two near edges
-    // local plan: x along the wall, z out from the wall (+z into the field)
-    var hex = c < hy
-      ? [[-cut, 0], [cut, 0], [hx, c], [half / 2, c + hy], [-half / 2, c + hy], [-hx, c]]
-      : [[-half / 2, c - hy], [half / 2, c - hy], [hx, c], [half / 2, c + hy], [-half / 2, c + hy], [-hx, c]];
-    var ringTop = H, ringBottom = Math.min(FLOWER.ring, H - 0.25);
-    var hole = { circle: [0, FLOWER.holeV, FLOWER.holeR] };
-    g.add(prism(THREE, palette, 'flower', hex, [hole], ringBottom, ringTop));
-    // the post, against the wall, up to the ring
-    g.add(boxMesh(THREE, palette, 'hive', [-FLOWER.post / 2, 0, 0], [FLOWER.post / 2, ringBottom, FLOWER.post]));
-    // dark centre and the yellow cross on it
-    var disc = new THREE.Mesh(new THREE.CylinderGeometry(FLOWER.holeR, FLOWER.holeR, 0.4, 24), palette.material('flowerCentre'));
-    disc.position.set(0, ringBottom + 0.1, FLOWER.holeV);
-    g.add(disc);
-    var arm = FLOWER.holeR * 1.3, armW = FLOWER.holeR * 0.42;
-    g.add(boxMesh(THREE, palette, 'flower', [-arm / 2, ringBottom + 0.3, FLOWER.holeV - armW / 2], [arm / 2, ringBottom + 0.45, FLOWER.holeV + armW / 2]));
-    g.add(boxMesh(THREE, palette, 'flower', [-armW / 2, ringBottom + 0.3, FLOWER.holeV - arm / 2], [armW / 2, ringBottom + 0.45, FLOWER.holeV + arm / 2]));
-    // turn the local "out" (+z) to face into the field from its wall
-    var rot = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 }[spec.wall] || 0;
+    var F = FLOWER, kit = makeKit(THREE, palette);
+    // local axes: x along the wall, z out from it; the bore's centre is `c` from the wall
+    var c = F.wallGap + F.halfOut;
+    var flat = new THREE.Matrix4().makeRotationX(-Math.PI / 2);   // shape (x, y) → (x, up, −y)
+    function ring(role, holeR, y, t) {
+      var o = F.halfOut, a = F.halfAlong, k = F.corner;
+      var sh = roundedPath(THREE, THREE.Shape, [[-k, -o, 0.4], [k, -o, 0.4], [a, 0, 0.4], [k, o, 0.4], [-k, o, 0.4], [-a, 0, 0.4]]);
+      var h = new THREE.Path();
+      h.absarc(0, 0, holeR, 0, Math.PI * 2, true);
+      sh.holes.push(h);
+      kit.add(role, new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 28 }), new THREE.Matrix4().makeTranslation(0, y, c).multiply(flat));
+    }
+    var mid = F.ringT + F.retrieval;
+    ring('flowerBase', F.holeBottom, 0, F.ringT);
+    ring('flowerBase', F.holeTop, mid, 0.32);
+    ring('flower', F.holeTop, F.top - 0.34, 0.34);
+    [-1, 1].forEach(function (sx) {
+      [-1, 1].forEach(function (sz) {
+        var x = sx * F.pipeAlong, z = c + sz * F.pipeOut;
+        kit.rod('stem', [x, mid + 0.3, z], [x, F.top - 0.3, z], F.pipeR, F.pipeR, 20);
+        kit.rod('flowerBase', [x, mid + 0.3, z], [x, mid + 1.35, z], F.pipeR + 0.17, F.pipeR + 0.13, 20);
+        kit.rod('flower', [x, F.top - 1.35, z], [x, F.top - 0.3, z], F.pipeR + 0.1, F.pipeR + 0.17, 20);
+      });
+      // square uprights on the wall side only: the front stays open for the robot
+      kit.box('frame', [sx * 1.9 - 0.5, F.ringT, 0.2 + F.wallGap], [sx * 1.9 + 0.5, mid, 1.15 + F.wallGap]);
+      kit.rod('frame', [sx * 2.35, F.top, c - 0.75], [sx * 2.35, F.top + 1.05, c - 0.75], 0.17, 0.17, 10);
+    });
+    // backstop: a bent purple strip round the wall side
+    var bs = [[-2.35, -0.75], [-0.95, -2.2], [0.95, -2.2], [2.35, -0.75]];
+    for (var i = 0; i < 3; i++) {
+      kit.tube('backstop', [bs[i][0], F.top + F.backstop - 0.12, c + bs[i][1]], [bs[i + 1][0], F.top + F.backstop - 0.12, c + bs[i + 1][1]], 0.5, 0.24, [0, 1, 0].map(function (v, k) { return k === 1 ? 0 : (k === 0 ? -(bs[i + 1][1] - bs[i][1]) : (bs[i + 1][0] - bs[i][0])); }));
+    }
+    bs.forEach(function (p) { kit.rod('backstop', [p[0], F.top + F.backstop - 0.24, c + p[1]], [p[0], F.top + F.backstop, c + p[1]], 0.25, 0.25, 12); });
+    // the bracket that hooks over the wall
+    kit.box('flowerBase', [-2.6, PERIMETER.height, -1.25], [2.6, PERIMETER.height + 0.3, c - F.pipeOut + 0.2]);
+    [-1, 1].forEach(function (sx) { kit.rod('flowerBase', [sx * F.pipeAlong, PERIMETER.height - 0.2, c - F.pipeOut], [sx * F.pipeAlong, PERIMETER.height + 0.5, c - F.pipeOut], F.pipeR + 0.2, F.pipeR + 0.2, 16); });
+    // four POLLEN stacked in the column, zig-zagging as they settle
+    var r = BALL.pollen, dy = Math.sqrt(4 * r * r - 0.9 * 0.9), off = [0, 0.4, -0.45, 0.4];
+    for (var n = 0; n < 4; n++) ball(THREE, kit, 'pollen', off[n], r + n * dy, c + off[(n + 1) % 4] * 0.4, r, n * 1.1 + spec.centre.x);
+
+    var g = kit.build('flower');
     var b = spec.box;
+    g.rotation.y = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 }[spec.wall] || 0;
     var pos = {
       north: [spec.centre.x, b.minZ], south: [spec.centre.x, b.maxZ],
       east: [b.maxX, spec.centre.z], west: [b.minX, spec.centre.z]
     }[spec.wall] || [spec.centre.x, spec.centre.z];
-    g.rotation.y = rot;
     g.position.set(pos[0], 0, pos[1]);
     return g;
   }
 
-  // One collision zone as a solid, opaque game element (plain meshes only: no
-  // InstancedMesh, so a bounding box of the group is the element's real extent).
+  // One collision zone as a game element (plain merged meshes: no InstancedMesh).
   function buildElement(THREE, palette, zone) {
     var spec = elementSpec(zone);
     var g = spec.kind === 'hive' ? buildHive(THREE, palette, spec)
           : spec.kind === 'flower' && spec.wall ? buildFlower(THREE, palette, spec)
           : (function () {
               var grp = new THREE.Group();
-              grp.add(boxMesh(THREE, palette, 'hive', [spec.box.minX, 0, spec.box.minZ], [spec.box.maxX, spec.height, spec.box.maxZ]));
+              grp.add(boxMesh(THREE, palette, 'frame', [spec.box.minX, 0, spec.box.minZ], [spec.box.maxX, spec.height, spec.box.maxZ]));
               return grp;
             })();
     g.name = zone.name;
     g.userData.zone = zone;
     g.userData.kind = spec.kind;
-    return shadows(g, true);
+    return finish(g);
+  }
+  // Clear sheets let the light through; everything else casts and receives shadows.
+  function finish(g) {
+    g.traverse(function (o) {
+      if (!o.isMesh) return;
+      var clear = o.name === 'cellSkin' || o.name === 'wall';
+      o.castShadow = !clear;
+      o.receiveShadow = !clear;
+      if (clear) o.renderOrder = 2;
+    });
+    return g;
+  }
+
+  // ── Floor markings, staged balls, trays ───────────────────────────────────
+  // Tape: LOADING ZONES 23 × 11 in, GARDENS 23 × 2 in, ALLIANCE AREAS 97 × 54 in outside
+  // the walls (manual §9.4, setup guide §8). Balls: setup guide §11.
+  var TAPE_Y = 0.04;
+  function buildMarkings(THREE, palette) {
+    var kit = makeKit(THREE, palette), a = HALF_IN, floor = -TILE.thick;
+    function strip(role, x0, z0, x1, z1, y) {
+      var g = new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(z1 - z0));
+      g.rotateX(-Math.PI / 2);
+      g.translate((x0 + x1) / 2, y, (z0 + z1) / 2);
+      kit.add(role, g);
+    }
+    // one alliance, drawn for red (south wall, z = +a) and turned half round for blue
+    [{ role: 'tapeRed', nectar: 'nectarRed', s: 1 }, { role: 'tapeBlue', nectar: 'nectarBlue', s: -1 }].forEach(function (t) {
+      var s = t.s;
+      function S(x0, z0, x1, z1, y) { strip(t.role, s * x0, s * z0, s * x1, s * z1, y === undefined ? TAPE_Y : y); }
+      // loading zone: second tile from the scoring-side corner, 11 in out of the wall
+      S(-47.5, a, -46.5, a - 11); S(-25.5, a, -24.5, a - 11); S(-47.5, a - 11, -24.5, a - 10);
+      // garden: along the audience wall in this alliance's corner
+      S(a - 2, a - 0.5, a, a - 23.5);
+      // alliance area outside the wall
+      S(-49, a + 3, -47, a + 57, floor + 0.05); S(47, a + 3, 49, a + 57, floor + 0.05); S(-49, a + 55, 49, a + 57, floor + 0.05);
+      var r = BALL.pollen, i;
+      for (i = 0; i < 4; i++) ball(THREE, kit, 'pollen', s * (a - r - 0.05), r + 0.05, s * (a - r - 0.05 - i * (2 * r + 0.04)), r, i * 0.9 + s);
+      // scoring element tray on the floor by the wall: 5 NECTAR and 8 POLLEN
+      var cx = s * 0, cz = s * (a + 9), w = 10.5, d = 5.2, y0 = floor;
+      kit.box('casting', [cx - w, y0, cz - d], [cx + w, y0 + 0.2, cz + d]);
+      [[-w, -d, w, -d + 0.2], [-w, d - 0.2, w, d], [-w, -d, -w + 0.2, d], [w - 0.2, -d, w, d]].forEach(function (b) {
+        kit.box('casting', [cx + b[0], y0, cz + b[1]], [cx + b[2], y0 + 3, cz + b[3]]);
+      });
+      var n = BALL.nectar;
+      for (i = 0; i < 5; i++) ball(THREE, kit, t.nectar, cx - 7.6 + i * 3.8, y0 + n + 0.2, cz + s * 2.6, n, i + 0.3);
+      for (i = 0; i < 8; i++) ball(THREE, kit, 'pollen', cx - 8.2 + (i % 6) * 2.95 + (i > 5 ? 4.4 : 0), y0 + r + 0.2 + (i > 5 ? 2.3 : 0), cz - s * (i > 5 ? 2.1 : 3.2), r, i * 0.7);
+    });
+    return finish(kit.build('markings'));
+  }
+
+  // ── Tiles ─────────────────────────────────────────────────────────────────
+  // 36 grey foam tiles, 24 × 24 × 0.59 in, interlocking. Drawn into a 2D context (view3d.js
+  // makes the texture) so the 3D floor is the bare field and not a picture of the game.
+  var TILE = { size: 24, thick: 0.59, tab: 1.0, teeth: 8 };
+  // colours: { tile, seam, light } as CSS strings. Deterministic: same floor every time.
+  function paintTiles(ctx, px, colours) {
+    var k = px / FIELD_IN, seed = 7;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 2147483647; return seed / 2147483647; }
+    ctx.fillStyle = colours.tile;
+    ctx.fillRect(0, 0, px, px);
+    for (var r = 0; r < 6; r++) for (var c = 0; c < 6; c++) {
+      ctx.globalAlpha = 0.02 + rnd() * 0.05;                       // tiles never match exactly
+      ctx.fillStyle = rnd() < 0.5 ? colours.seam : colours.light;
+      ctx.fillRect(c * 24 * k, r * 24 * k, 24 * k, 24 * k);
+    }
+    var n = Math.round(px * px / 60);
+    for (var i = 0; i < n; i++) {                                  // the foam's fine grain
+      ctx.globalAlpha = 0.02 + rnd() * 0.05;
+      ctx.fillStyle = rnd() < 0.55 ? colours.seam : colours.light;
+      var s = 1 + rnd();
+      ctx.fillRect(rnd() * px, rnd() * px, s, s);
+    }
+    // the interlocking edge: dovetail tabs, alternating sides
+    function seam(vertical, at, off, width, colour, alpha) {
+      ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.lineWidth = width * k; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      var step = TILE.size / TILE.teeth, h = TILE.tab / 2, total = FIELD_IN / step;
+      function P(u, v, first) { var x = (vertical ? at + v : u) * k + off, y = (vertical ? u : at + v) * k + off; if (first) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      for (var j = 0; j < total; j++) {
+        var u = j * step, side = j % 2 ? h : -h, f = 0.22;
+        P(u + f, side, j === 0);
+        P(u + step - f, side);
+        P(u + step + (f * 0.6), side); P(u + step - (f * 0.6), -side);
+      }
+      ctx.stroke();
+    }
+    for (var g = 1; g < 6; g++) [true, false].forEach(function (v) {
+      seam(v, g * 24, k * 0.09, 0.12, colours.light, 0.35);
+      seam(v, g * 24, 0, 0.15, colours.seam, 0.85);
+    });
+    ctx.globalAlpha = 1;
   }
 
   // ── Perimeter ─────────────────────────────────────────────────────────────
-  // 12 in walls on the field edge: aluminium bottom and top rails, a clear
-  // polycarbonate panel between them, a post at each corner. Everything sits
+  // The AndyMark-style wall: black rails top and bottom, clear panels between them, posts
+  // at the corners and where the two halves of each side pin together. Everything sits
   // outside the 144 in square, so the inner faces are the field edge.
-  var PERIMETER = { height: 12, rail: 1.0, railDepth: 1.0, panel: 0.25, post: 2.0 };
+  var PERIMETER = { height: 12, rail: 1.25, railDepth: 1.0, panel: 0.2, post: 1.5 };
 
   function perimeterSpec() {
     return { inner: HALF_IN, height: PERIMETER.height, rail: PERIMETER.rail, panel: PERIMETER.panel, post: PERIMETER.post, outer: HALF_IN + PERIMETER.post };
   }
 
   function buildPerimeter(THREE, palette) {
-    var P = PERIMETER, g = new THREE.Group(), H = P.height, a = HALF_IN;
+    var P = PERIMETER, g = new THREE.Group(), H = P.height, a = HALF_IN, low = -TILE.thick;
     g.name = 'perimeter';
     // one side, built along x at z = -a (north), then turned for the others
     function side(name, rotY) {
-      var s = new THREE.Group();
-      s.name = name;
+      var kit = makeKit(THREE, palette);
+      kit.box('wallFrame', [-a, low, -a - P.railDepth], [a, P.rail, -a]);
+      kit.box('wallFrame', [-a, H - P.rail, -a - P.railDepth], [a, H, -a]);
+      kit.box('post', [-0.14, P.rail, -a - 0.7], [0.14, H - P.rail, -a - 0.05]);
+      [-1, 1].forEach(function (s) {
+        [P.rail - 0.6, H - 0.6].forEach(function (y) {
+          kit.box('post', [s * 2.2 - 1.6, y - 0.42, -a - P.railDepth - 0.14], [s * 2.2 + 1.6, y + 0.42, -a - P.railDepth]);
+          kit.rod('steel', [s * 2.2, y, -a - 1.0], [s * 2.2, y, -a + 0.1], 0.14, 0.14, 8);
+        });
+        kit.box('post', [s * 36 - 0.1, P.rail, -a - 0.6], [s * 36 + 0.1, H - P.rail, -a - P.panel]);
+      });
+      kit.box('wall', [-a, P.rail, -a - P.panel - 0.2], [a, H - P.rail, -a - 0.2]);
+      var s = finish(kit.build(name));
       s.userData.side = name;
-      s.add(boxMesh(THREE, palette, 'wallFrame', [-a, 0, -a - P.railDepth], [a, P.rail, -a]));
-      s.add(boxMesh(THREE, palette, 'wallFrame', [-a, H - P.rail, -a - P.railDepth], [a, H, -a]));
-      var panel = boxMesh(THREE, palette, 'wall', [-a, P.rail, -a - P.panel], [a, H - P.rail, -a]);
-      panel.renderOrder = 2;
-      s.add(panel);
       s.rotation.y = rotY;
       return s;
     }
@@ -458,66 +821,38 @@
     g.add(side('west', Math.PI / 2));
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) {
       var x0 = c[0] < 0 ? -a - P.post : a, z0 = c[1] < 0 ? -a - P.post : a;
-      var post = boxMesh(THREE, palette, 'post', [x0, 0, z0], [x0 + P.post, H, z0 + P.post]);
+      var post = boxMesh(THREE, palette, 'post', [x0, low, z0], [x0 + P.post, H + 0.15, z0 + P.post]);
       post.userData.side = 'corner';
+      post.castShadow = true;
       g.add(post);
     });
-    g.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     return g;
   }
 
   // ── Robot ─────────────────────────────────────────────────────────────────
-  // A typical 18 in mecanum robot (the drivetrain drive.js models): two aluminium
-  // U-channel side rails and two cross members, a deck plate, a REV Control Hub and
-  // a battery on the deck, two slim uprights on the back edge (about 14 in tall; seen
-  // from the chase camera they stand beside the deck, never in the view ahead), a
-  // front bumper in the alliance colour, and four 96 mm mecanum wheels.
   var ROBOT = {
-    baseSize: 18, height: 14,
+    baseSize: 18, height: 13.6,
     wheelRadius: 96 / 25.4 / 2,   // 1.89 in
-    wheelHalfWidth: 0.85,         // rollers included
+    wheelHalfWidth: 0.75,         // rollers included
     rollers: 10,
-    rollerLen: 1.9, rollerMaxR: 0.42, rollerEndR: 0.2,
-    sideGap: 0.1,                 // wheel face to the footprint edge
-    wheelBase: 6.25,              // wheel centre fore/aft at 18 in (12.5 in wheelbase)
-    channel: 1.5, wallT: 0.12,    // U-channel section and wall thickness
-    upright: 1.0,                 // the two rear uprights, 1 in square tube
-    channelY: 1.05,               // bottom of the channels
-    plateT: 0.25,
-    bumperDepth: 0.75, bumperY: [0.9, 3.9],
-    hub: [4.1, 1.0, 5.6],         // REV Control Hub, x × y × z
-    battery: [3.1, 1.7, 5.7]      // 12 V slim battery
+    rollerLen: 1.75, rollerMaxR: 0.42, rollerEndR: 0.26,
+    track: 6.85, wheelBase: 6.8   // wheel centres from the robot's centre at 18 in (CAD)
   };
   var WHEEL_IDS = ['fl', 'fr', 'bl', 'br'];
 
   function robotSpec(sizeIn) {
     var S = Math.max(8, Math.min(36, sizeIn || ROBOT.baseSize));
-    var k = S / ROBOT.baseSize, half = S / 2, R = ROBOT.wheelRadius, C = ROBOT.channel;
-    var wx = half - ROBOT.sideGap - ROBOT.wheelHalfWidth;
-    var wz = Math.min(ROBOT.wheelBase * k, half - R - 0.6);
-    var railX = wx - ROBOT.wheelHalfWidth - 0.15 - C / 2;        // side rail centre, inboard of the wheel
-    var front = -half + ROBOT.bumperDepth, rear = half;
-    var y0 = ROBOT.channelY, y1 = y0 + C, deck = y1 + ROBOT.plateT;
-    var deckX = railX + C / 2;
+    var k = S / ROBOT.baseSize, half = S / 2, R = ROBOT.wheelRadius;
+    var wx = ROBOT.track * k, wz = ROBOT.wheelBase * k;
     var wheels = WHEEL_IDS.map(function (id) {
       // Contact-roller axis: FL and BR along (right, forward) = (1, 1), FR and BL along (1, −1).
       // Seen from above, the top rollers then form an X — the layout drive.js's wheel powers assume.
       return { id: id, x: id.charAt(1) === 'r' ? wx : -wx, y: R, z: id.charAt(0) === 'f' ? -wz : wz, hand: (id === 'fl' || id === 'br') ? 1 : -1 };
     });
-    // hub and battery side by side on the deck, clear of the uprights at the back
-    var hz = Math.min(half * 0.12, half - 6.7);
-    var U = ROBOT.upright;
-    var parts = [
-      { name: 'rail-left', role: 'chassis', channel: 'z', min: [-railX - C / 2, y0, front], max: [-railX + C / 2, y1, rear] },
-      { name: 'rail-right', role: 'chassis', channel: 'z', min: [railX - C / 2, y0, front], max: [railX + C / 2, y1, rear] },
-      { name: 'cross-front', role: 'chassis', channel: 'x', min: [-railX + C / 2, y0, front], max: [railX - C / 2, y1, front + C] },
-      { name: 'cross-rear', role: 'chassis', channel: 'x', min: [-railX + C / 2, y0, rear - C], max: [railX - C / 2, y1, rear] },
-      { name: 'plate', role: 'plate', min: [-deckX, y1, front], max: [deckX, deck, rear - 0.01] },
-      { name: 'control-hub', role: 'hub', min: [deckX - 0.3 - ROBOT.hub[0], deck, hz - ROBOT.hub[2] / 2], max: [deckX - 0.3, deck + ROBOT.hub[1], hz + ROBOT.hub[2] / 2] },
-      { name: 'battery', role: 'battery', min: [-deckX + 0.3, deck, hz - ROBOT.battery[2] / 2], max: [-deckX + 0.3 + ROBOT.battery[0], deck + ROBOT.battery[1], hz + ROBOT.battery[2] / 2] },
-      { name: 'upright-left', role: 'chassis', min: [-railX - U / 2, deck, rear - U - 0.2], max: [-railX + U / 2, ROBOT.height, rear - 0.2] },
-      { name: 'upright-right', role: 'chassis', min: [railX - U / 2, deck, rear - U - 0.2], max: [railX + U / 2, ROBOT.height, rear - 0.2] },
-      { name: 'bumper', role: 'alliance', min: [-half + ROBOT.sideGap, ROBOT.bumperY[0], -half], max: [half - ROBOT.sideGap, ROBOT.bumperY[1], front] }
+    var parts = [   // the solid outlines; buildSuperstructure draws the detail
+      { name: 'pod-left', role: 'robotPlate', min: [-8.25 * k, 0, -half], max: [-5.2 * k, 4.3 * k, half] },
+      { name: 'pod-right', role: 'robotPlate', min: [5.2 * k, 0, -half], max: [8.25 * k, 4.3 * k, half] },
+      { name: 'launcher', role: 'robotPlate', min: [-2.7 * k, 7.4 * k, -1.6 * k], max: [1.44 * k, 12.9 * k, 8.85 * k] }
     ];
     return {
       size: S, scale: k, height: ROBOT.height,
@@ -535,20 +870,6 @@
     return { right: wheel.hand * s, forward: s };
   }
 
-  // A U-channel (open side down) along x or z: top web and two walls.
-  function channelMesh(THREE, palette, role, min, max, along) {
-    var g = new THREE.Group(), t = ROBOT.wallT;
-    g.add(boxMesh(THREE, palette, role, [min[0], max[1] - t, min[2]], [max[0], max[1], max[2]]));
-    if (along === 'z') {
-      g.add(boxMesh(THREE, palette, role, [min[0], min[1], min[2]], [min[0] + t, max[1] - t, max[2]]));
-      g.add(boxMesh(THREE, palette, role, [max[0] - t, min[1], min[2]], [max[0], max[1] - t, max[2]]));
-    } else {
-      g.add(boxMesh(THREE, palette, role, [min[0], min[1], min[2]], [max[0], max[1] - t, min[2] + t]));
-      g.add(boxMesh(THREE, palette, role, [min[0], min[1], max[2] - t], [max[0], max[1] - t, max[2]]));
-    }
-    return g;
-  }
-
   function rollerGeometry(THREE) {
     var L = ROBOT.rollerLen, rM = ROBOT.rollerMaxR, rE = ROBOT.rollerEndR, pts = [];
     pts.push(new THREE.Vector2(0, -L / 2));
@@ -558,12 +879,241 @@
       pts.push(new THREE.Vector2(r, t * L / 2));
     }
     pts.push(new THREE.Vector2(0, L / 2));
-    return new THREE.LatheGeometry(pts, 8);
+    return new THREE.LatheGeometry(pts, 14);
+  }
+
+  // Team 25702's own robot, modelled from its CAD views at 18 in long (scale taken from the
+  // goBILDA channel's 8 mm hole pitch: 18.0 × 16.5 in, about 13.6 in tall) and scaled with
+  // the footprint. Front is −z, the robot's right is +x, inches from the tiles.
+  //   Drive pods: two trussed plates a side with the mecanum wheels between them.
+  //   Front: a pivoting intake roller over a funnel. Middle: kicker wheels over a printed
+  //   trough, chained on the left. Back: a sloped launcher (four top wheels, two lower) on
+  //   an upright channel, with the camera at its front. Intake motor above the left pod.
+  // The number plates are ours: the CAD has none, and they carry the alliance colour.
+  var TEAM = '25702';
+  function buildSuperstructure(THREE, palette, k) {
+    var kit = makeKit(THREE, palette);
+    // a plate standing fore-and-aft: outline and holes in (z, y), thickness t about x
+    function sidePlate(role, pts, x, t, holes) {
+      function flip(ps) { return ps.map(function (p) { return [-p[0], p[1], p[2] === undefined ? 0.1 : p[2]]; }); }
+      var sh = roundedPath(THREE, THREE.Shape, flip(pts));
+      (holes || []).forEach(function (h) {
+        if (h.length === 3 && typeof h[0] === 'number') { var c = new THREE.Path(); c.absarc(-h[0], h[1], h[2], 0, Math.PI * 2, true); sh.holes.push(c); }
+        else sh.holes.push(roundedPath(THREE, THREE.Path, flip(h)));
+      });
+      kit.plate(role, sh, t, new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x - t / 2, 0, 0));
+    }
+    // goBILDA-pattern channel: len along local x, 1.89 wide along local y, flanges toward −z
+    function channel(len, m, flange) {
+      var hw = 0.945, sh = roundedPath(THREE, THREE.Shape, [[-len / 2, -hw, 0], [len / 2, -hw, 0], [len / 2, hw, 0], [-len / 2, hw, 0]]);
+      function hole(x, y, r) { var c = new THREE.Path(); c.absarc(x, y, r, 0, Math.PI * 2, true); sh.holes.push(c); }
+      var n = Math.floor((len - 0.5) / 0.945);
+      for (var i = 0; i < n; i++) {
+        var x = (i - (n - 1) / 2) * 0.945;
+        hole(x, 0, 0.27);
+        [-0.63, 0.63].forEach(function (y) { hole(x, y, 0.1); hole(x + 0.315, y, 0.08); hole(x - 0.315, y, 0.08); });
+        if (i) hole(x - 0.4725, 0, 0.1);
+      }
+      kit.add('channel', new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false, curveSegments: 5 }), m);
+      [-hw, hw - 0.1].forEach(function (y) { kit.box('channel', [-len / 2, y, -(flange || 0.9)], [len / 2, y + 0.1, 0], m); });
+    }
+    // a gearmotor from a (output end) toward unit direction d
+    function motor(a, d, len) {
+      [['casting', 0, 0.3], ['steel', 0.3, 0.36], ['motor', 0.36, 0.66], ['steel', 0.66, 0.82], ['casting', 0.82, 1]].forEach(function (s) {
+        kit.rod(s[0], [0, 1, 2].map(function (i) { return a[i] + d[i] * len * s[1]; }), [0, 1, 2].map(function (i) { return a[i] + d[i] * len * s[2]; }), 0.715, 0.715, 24);
+      });
+    }
+    function shaft(x0, x1, y, z) { kit.rod('steel', [x0, y, z], [x1, y, z], 0.16, 0.16, 6); }
+    // a soft wheel on an x axle: tyre with a dark open hub
+    function wheel(x0, x1, y, z, r) {
+      kit.rod('flywheel', [x0, y, z], [x1, y, z], r, r, 30);
+      [[x0, -1], [x1, 1]].forEach(function (e) {
+        kit.rod('casting', [e[0], y, z], [e[0] + e[1] * 0.015, y, z], r * 0.68, r * 0.68, 24);
+        kit.rod('channel', [e[0], y, z], [e[0] + e[1] * 0.04, y, z], r * 0.26, r * 0.26, 14);
+        for (var i = 0; i < 6; i++) {
+          var a = i * Math.PI / 3;
+          kit.tube('channel', [e[0] + e[1] * 0.02, y, z], [e[0] + e[1] * 0.02, y + Math.cos(a) * r * 0.68, z + Math.sin(a) * r * 0.68], 0.03, 0.1, [1, 0, 0]);
+        }
+      });
+    }
+    function sprocket(x, y, z, r) {
+      var sh = new THREE.Shape(), n = 16;
+      for (var i = 0; i < n * 2; i++) {
+        var a = i * Math.PI / n, q = i % 2 ? r * 0.88 : r;
+        if (i) sh.lineTo(Math.cos(a) * q, Math.sin(a) * q); else sh.moveTo(q, 0);
+      }
+      sh.closePath();
+      kit.plate('sprocket', sh, 0.09, new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x - 0.045, y, z));
+      kit.rod('sprocket', [x - 0.3, y, z], [x, y, z], r * 0.52, r * 0.52, 18);
+    }
+
+    // ── Drive pods ──
+    var half = [
+      [[-8.6, 1.05], [-8.6, 3.35], [-7.55, 2.2]],
+      [[-8.2, 3.95], [-5.35, 3.95], [-6.4, 2.7], [-7.15, 2.7]],
+      [[-8.2, 0.75], [-7.15, 1.35], [-6.4, 1.35], [-5.35, 0.75]],
+      [[-5.0, 1.0], [-6.05, 2.05], [-5.0, 3.6]],
+      [[-4.6, 3.95], [-2.65, 3.95], [-3.0, 2.95], [-4.6, 2.55]],
+      [[-4.6, 0.75], [-4.6, 2.15], [-3.05, 2.5], [-3.6, 0.75]],
+      [[-3.2, 0.75], [-2.6, 2.4], [-0.5, 0.75]],
+      [[-2.25, 3.95], [-0.4, 3.95], [-0.4, 1.3], [-2.25, 2.75]]
+    ];
+    var truss = half.concat(half.map(function (h) { return h.map(function (p) { return [-p[0], p[1]]; }).reverse(); }));
+    truss.push([-6.8, 1.89, 0.26], [6.8, 1.89, 0.26]);
+    var rail = [[-9, 0.4, 0.2], [9, 0.4, 0.2], [9, 4.3, 0.2], [-9, 4.3, 0.2]];
+    [-1, 1].forEach(function (s) {
+      sidePlate('robotPlate', rail, s * 8.05, 0.4, truss);
+      sidePlate('robotPlate', rail, s * 5.4, 0.4, truss);
+      // the splice where each long plate is two halves
+      kit.box('casting', [s * 8.05 - 0.206, 0.4, -0.02], [s * 8.05 + 0.206, 4.3, 0.02]);
+      // the braced panel standing on the inner plate at the back
+      sidePlate('robotPlate', [[2.6, 4.2, 0.1], [8.85, 4.2, 0.1], [8.85, 8.2, 0.25], [2.6, 8.2, 0.25]], s * 5.4, 0.4, [
+        [[3.4, 7.75], [8.0, 7.75], [5.72, 6.4]], [[3.4, 4.65], [5.72, 6.0], [8.0, 4.65]],
+        [[3.05, 4.95], [3.05, 7.45], [5.3, 6.2]], [[8.4, 4.95], [6.15, 6.2], [8.4, 7.45]]]);
+      // the rounded lug that carries the intake's pivot
+      sidePlate('robotPlate', [[-8.7, 4.2, 0.1], [-8.6, 6.0, 0.7], [-7.9, 6.9, 0.6], [-6.7, 6.9, 0.6], [-5.6, 5.6, 0.6], [-4.4, 4.2, 0.1]], s * 5.4, 0.4,
+        [[-7.25, 6.0, 0.3], [[-8.2, 4.55], [-8.1, 5.3], [-7.2, 4.55]], [[-6.7, 4.55], [-6.4, 5.4], [-5.5, 4.55]]]);
+      [8.74, 4.87, 0.8, -0.78, -4.87, -8.74].forEach(function (z) {
+        [0.75, 3.95].forEach(function (y) { if (Math.abs(z) > 1 || y > 2) kit.rod('steel', [s * 5.6, y, z], [s * 7.85, y, z], 0.125, 0.125, 12); });
+      });
+      [[-8.7, 0.7], [-8.7, 4.0], [8.7, 0.7], [8.7, 4.0], [-4.8, 4.1], [4.8, 4.1], [0.5, 4.1], [-4.8, 0.6], [4.8, 0.6]].forEach(function (p) {
+        kit.rod('casting', [s * 8.25, p[1], p[0]], [s * 8.33, p[1], p[0]], 0.13, 0.11, 10);
+      });
+      shaft(s * 5.0, s * 8.2, 1.89, 6.8); shaft(s * 5.0, s * 8.2, 1.89, -6.8);
+      // drive motors, two a side, either side of the cross channel
+      [1.72, -1.72].forEach(function (z) { motor([s * 5.15, 1.9, z], [-s, 0, 0], 4.5); shaft(s * 5.2, s * 6.1, 1.9, z); });
+      // small perforated bracket and upright channel beside the trough
+      sidePlate('robotPlate', [[-4.7, 4.2], [-2.4, 4.2], [-2.4, 6.4, 0.15], [-4.7, 6.4, 0.15]], s * 4.75, 0.2, (function () {
+        var h = []; for (var i = 0; i < 6; i++) for (var j = 0; j < 6; j++) h.push([-4.45 + i * 0.36, 4.5 + j * 0.33, 0.085]); return h;
+      })());
+      channel(4.7, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(s * 3.95, 4.0, -0.6));
+      kit.box('robotPlate', [s * 4.55 - 0.15, 4.2, -2.2], [s * 4.55 + 0.15, 6.3, -1.75]);
+    });
+    // cross channel between the pods, the back channel, and the upright that holds the launcher
+    channel(10.35, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 0.55, 0), 0.7);
+    channel(10.35, new THREE.Matrix4().setPosition(0, 1.75, 8.85));
+    channel(11.0, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(-0.14, 8.1, 8.96), 0.45);
+
+    // ── Trough: funnel mouth, floor rising to the back, printed side walls ──
+    var FL = 1.55;
+    function sheet(pts) {                      // a flat quad with a little thickness, both faces
+      var g = new THREE.BufferGeometry(), P = [];
+      [[0, 1, 2], [0, 2, 3], [2, 1, 0], [3, 2, 0]].forEach(function (t) { t.forEach(function (i) { P.push(pts[i][0], pts[i][1], pts[i][2]); }); });
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+      g.computeVertexNormals();
+      kit.add('print', g);
+    }
+    kit.box('print', [-2.2, FL - 0.2, -5.4], [2.3, FL, 6.0]);
+    sheet([[-5.1, 0.55, -7.35], [5.1, 0.55, -7.35], [2.3, FL, -5.4], [-2.2, FL, -5.4]]);
+    [[1, 5.1, 2.3], [-1, 5.1, 2.2]].forEach(function (c) {
+      var s = c[0];
+      sheet([[s * c[1], 0.55, -7.35], [s * c[1], 3.6, -7.35], [s * (c[2] + 0.45), 4.6, -5.5], [s * (c[2] + 0.45), 1.3, -5.5]]);
+      sheet([[s * (c[2] + 0.45), 1.3, -5.5], [s * (c[2] + 0.45), 4.6, -5.5], [s * c[2], 4.9, -4.7], [s * c[2], 1.4, -4.7]]);
+      sidePlate('print', [[-4.8, FL - 0.2, 0], [8.0, FL - 0.2, 0], [8.0, 7.5, 0.2], [0.35, 7.5, 0.2], [0.35, 6.7, 0.05], [-1.3, 6.7, 0.1], [-1.3, 5.4, 0.1], [-2.0, 5.4, 0.1], [-2.0, 6.5, 0.15], [-3.8, 6.5, 0.15], [-3.8, 5.0, 0.2], [-4.8, 4.9, 0.1]], s * c[2], 0.2);
+    });
+    // the floor curling up at the back, to feed the launcher
+    var prev = null;
+    for (var i = 0; i <= 8; i++) {
+      var a = i / 8 * Math.PI / 2, p = [0.05, FL - 0.1 + (1 - Math.cos(a)) * 2.4, 5.9 + Math.sin(a) * 2.2];
+      if (prev) kit.tube('print', prev, p, 4.3, 0.14, [1, 0, 0]);
+      prev = p;
+    }
+    kit.box('print', [-2.1, 3.8, 8.0], [2.2, 7.4, 8.14]);
+
+    // kicker wheels over the trough, with the chain side on the left
+    [[-2.96, 5.75, 1.4, [[0.26, 1.23], [-1.3, -0.33]]], [0.58, 5.8, 1.35, [[0.2, 1.17], [-1.32, -0.37]]], [3.16, 5.4, 1.2, [[0.66, 1.23], [-0.17, 0.48], [-0.94, -0.28]]],
+     [7.0, 4.0, 0.95, [[0.7, 1.4], [-1.4, -0.7]]], [7.0, 6.1, 0.95, [[0.7, 1.4], [-1.4, -0.7]]]].forEach(function (r) {
+      shaft(-3.15, 3.45, r[1], r[0]);
+      r[3].forEach(function (w) { wheel(w[0], w[1], r[1], r[0], r[2]); });
+      sprocket(-2.75, r[1], r[0], 0.72);
+      [2.45, -2.35].forEach(function (x) { kit.rod('casting', [x - 0.06, r[1], r[0]], [x + 0.06, r[1], r[0]], 0.34, 0.34, 18); });
+    });
+
+    // ── Launcher ──
+    var LX = [1.33, -2.59], cx = -0.63;
+    LX.forEach(function (x) {
+      sidePlate('robotPlate', [[8.8, 7.4, 0.15], [8.85, 9.75, 0.2], [7.3, 12.9, 0.2], [4.4, 12.7, 0.3], [-1.6, 9.6, 0.15], [-1.0, 7.5, 0.2]], x, 0.22, [
+        [[7.0, 12.55], [4.75, 12.42], [4.5, 11.95], [4.95, 12.05], [6.9, 12.2]],
+        [[4.95, 10.9], [4.1, 11.75], [3.75, 11.55], [4.25, 9.85], [5.0, 9.85]],
+        [[3.35, 11.35], [1.35, 10.3], [1.6, 10.05], [3.7, 10.05]],
+        [[7.1, 10.2], [5.4, 10.2], [5.4, 8.9], [6.6, 8.6]],
+        [[4.9, 9.4], [4.0, 9.4], [4.2, 7.95], [6.2, 7.95]],
+        [[1.15, 9.75], [0.75, 9.75], [0.85, 8.0], [1.35, 8.0]]]);
+      [[5.97, 11.6], [2.39, 8.75], [7.64, 8.6], [-0.17, 8.55]].forEach(function (p) {
+        var o = x > 0 ? 1 : -1;
+        kit.rod('casting', [x + o * 0.11, p[1], p[0]], [x + o * 0.4, p[1], p[0]], 0.38, 0.38, 18);
+      });
+    });
+    [[-2.07, -1.45], [-1.36, -0.74], [-0.65, -0.03], [0.09, 0.7]].forEach(function (w) { wheel(w[0], w[1], 11.6, 5.97, 0.95); });
+    [[-1.78, -0.83], [-0.5, 0.44]].forEach(function (w) { wheel(w[0], w[1], 8.75, 2.39, 1.42); });
+    shaft(-2.95, 2.75, 11.6, 5.97); shaft(-2.95, 2.75, 8.75, 2.39);
+    motor([1.2, 8.6, 7.64], [-1, 0, 0], 4.1); motor([1.2, 8.55, -0.17], [-1, 0, 0], 4.1);
+    // the curved guide the ball rides up, behind and between the wheels
+    prev = null;
+    for (i = 0; i <= 10; i++) {
+      var t = i / 10, q = [cx, 7.7 + t * 4.4, 5.1 + 1.95 * Math.sin(t * 1.75)];
+      if (prev) kit.tube('channel', prev, q, 3.6, 0.1, [1, 0, 0]);
+      prev = q;
+    }
+    kit.box('bracket', [-2.5, 7.5, 8.55], [1.25, 9.3, 8.7]);
+    [[7.2, 7.45], [0.7, 7.5]].forEach(function (p) {
+      kit.box('robotPlate', [1.3, 7.52, p[0] - 0.7], [2.4, 7.72, p[0] + 0.7]);
+      kit.box('robotPlate', [-2.6, 7.52, p[0] - 0.7], [-2.1, 7.72, p[0] + 0.7]);
+    });
+    // camera, tipped back to see the CELL tags
+    var cam = new THREE.Matrix4().makeRotationX(0.45).setPosition(-0.72, 8.95, -1.75);
+    var body = roundedPath(THREE, THREE.Shape, [[-1.45, -0.95, 0.2], [1.45, -0.95, 0.2], [1.45, 0.95, 0.2], [-1.45, 0.95, 0.2]]);
+    kit.plate('hub', body, 0.45, cam);
+    [[0.3, 'casting', 0.05], [0.2, 'steel', 0.07], [0.13, 'hub', 0.09]].forEach(function (c) { kit.rod(c[1], [0, 0, 0], [0, 0, -c[2]], c[0], c[0], 20, cam); });
+    [-2.4, 1.1].forEach(function (x) { kit.box('print', [x - 0.12, 8.5, -1.5], [x + 0.12, 9.3, -0.8]); });
+
+    // ── Intake: pivot shaft, two arms, the roller with its star wheels, belt on the left ──
+    shaft(-6.4, 5.85, 6.0, -7.25);
+    [4.6, -4.35].forEach(function (x) {
+      sidePlate('channel', [[-9.05, 2.6, 0.2], [-8.3, 2.55, 0.2], [-6.85, 6.2, 0.25], [-7.55, 6.45, 0.25]], x, 0.2, [[-7.25, 5.95, 0.17], [-7.62, 5.1, 0.24], [-7.95, 4.3, 0.24], [-8.3, 3.55, 0.2]]);
+    });
+    shaft(-5.0, 5.2, 3.0, -8.7);
+    kit.rod('flywheel', [-3.35, 3.0, -8.7], [1.05, 3.0, -8.7], 0.31, 0.31, 20);
+    kit.rod('flywheel', [1.7, 3.0, -8.7], [2.85, 3.0, -8.7], 0.31, 0.31, 20);
+    kit.rod('flywheel', [3.6, 3.0, -8.7], [4.25, 3.0, -8.7], 0.31, 0.31, 20);
+    [3.05, 1.27, -3.95].forEach(function (x) {
+      kit.rod('casting', [x - 0.17, 3.0, -8.7], [x + 0.17, 3.0, -8.7], 0.45, 0.45, 18);
+      for (var i = 0; i < 6; i++) {
+        var a = i * Math.PI / 3 + 0.25, c = Math.cos(a), d = Math.sin(a);
+        kit.tube('casting', [x, 3 + c * 0.35, -8.7 + d * 0.35], [x, 3 + c * 0.8, -8.7 + d * 0.8], 0.34, 0.26, [1, 0, 0]);
+        kit.tube('casting', [x, 3 + c * 0.72, -8.7 + d * 0.72], [x, 3 + c * 0.93, -8.7 + d * 0.93], 0.34, 0.46, [1, 0, 0]);
+      }
+    });
+    kit.rod('casting', [-4.8, 6.0, -7.25], [-4.5, 6.0, -7.25], 0.55, 0.55, 20);
+    kit.rod('casting', [-4.8, 3.0, -8.7], [-4.5, 3.0, -8.7], 0.55, 0.55, 20);
+    [-1, 1].forEach(function (o) { kit.tube('casting', [-4.65, 6 + o * 0.22, -7.25 - o * 0.5], [-4.65, 3 + o * 0.22, -8.7 - o * 0.5], 0.3, 0.09, [1, 0, 0]); });
+    // the intake motor, lying fore-and-aft above the left pod in its U bracket
+    motor([-6.75, 5.35, -5.9], [0, 0, 1], 4.7);
+    kit.rod('steel', [-6.75, 5.35, -6.7], [-6.75, 5.35, -5.9], 0.16, 0.16, 6);
+    channel(3.6, new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(-7.6, 5.25, -3.7), 0.7);
+    kit.box('channel', [-7.6, 4.3, -5.5], [-5.6, 4.42, -1.9]);
+
+    // a POLLEN under the first kicker and one on its way back
+    ball(THREE, kit, 'pollen', 0.05, FL + BALL.pollen, -3.35, BALL.pollen, 0.7);
+    ball(THREE, kit, 'pollen', 0.05, FL + BALL.pollen, 2.5, BALL.pollen, 1.9);
+
+    // number plates on the braced panels, the number facing out
+    var plates = makeKit(THREE, palette);
+    [-1, 1].forEach(function (s) {
+      var M = new THREE.Matrix4().makeRotationY(s * Math.PI / 2).setPosition(s * 5.62, 6.3, 5.72);
+      plates.plate('allianceRed', roundedPath(THREE, THREE.Shape, [[-2.75, -1.0, 0.25], [2.75, -1.0, 0.25], [2.75, 1.0, 0.25], [-2.75, 1.0, 0.25]]), 0.12, M);
+      letters(THREE, kit, 'plateText', TEAM, 1.2, 0.2, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.135)));
+    });
+    var g = finish(kit.build('superstructure')), p = finish(plates.build('number-plates'));
+    g.scale.setScalar(k); p.scale.setScalar(k);
+    // axles stay at wheel height at every size, and the pods' lower edge above the tiles
+    g.position.y = p.position.y = Math.max(ROBOT.wheelRadius * (1 - k), 0.05 - 0.4 * k);
+    return { group: g, plates: p };
   }
 
   // The robot at a given size (cfg.robotSz, inches). The chassis layout scales with
-  // the size in x and z (so the 3D footprint matches the 2D robot) while the wheels,
-  // channels, hub and battery keep their real sizes. Returns a model:
+  // the size (so the 3D footprint matches the 2D robot) while the wheels keep their real
+  // size and stay on the tiles. Returns a model:
   //   group           robot frame (add it to an object that carries the pose)
   //   setWheelAngles({fl, fr, bl, br})  radians rolled forward
   //   setRollers(bool)  mecanum rollers (true) or plain wheels (the low-detail tier)
@@ -573,19 +1123,20 @@
     var group = new THREE.Group();
     group.name = 'robot';
     var bumper = null;
-    spec.parts.forEach(function (p) {
-      var role = p.role === 'alliance' ? (alliance === 'blue' ? 'allianceBlue' : 'allianceRed') : p.role;
-      var obj = p.channel ? channelMesh(THREE, palette, role, p.min, p.max, p.channel) : boxMesh(THREE, palette, role, p.min, p.max);
-      obj.name = p.name;
-      if (p.role === 'alliance') bumper = obj;
-      group.add(obj);
-    });
+    function paintPlates(a) {
+      var m = palette.material(a === 'blue' ? 'allianceBlue' : 'allianceRed');
+      bumper.traverse(function (o) { if (o.isMesh) o.material = m; });
+    }
+    var top = buildSuperstructure(THREE, palette, spec.scale);
+    group.add(top.group);
+    group.add(top.plates);
+    bumper = top.plates;
 
     // wheels: hub and side plates per wheel (they spin), one InstancedMesh for all 40 rollers
     var R = spec.wheel.radius, N = spec.wheel.rollers, Rc = spec.wheel.rollerCentre;
     var wheelGroups = {}, plain = [];
     var hubGeo = new THREE.CylinderGeometry(0.75, 0.75, 1.1, 12); hubGeo.rotateZ(Math.PI / 2);
-    var sideGeo = new THREE.CylinderGeometry(1.25, 1.25, 0.12, 20); sideGeo.rotateZ(Math.PI / 2);
+    var sideGeo = new THREE.CylinderGeometry(1.25, 1.25, 0.12, 32); sideGeo.rotateZ(Math.PI / 2);
     var plainGeo = new THREE.CylinderGeometry(R, R, 2 * ROBOT.wheelHalfWidth - 0.2, 24); plainGeo.rotateZ(Math.PI / 2);
     spec.wheels.forEach(function (w) {
       var wg = new THREE.Group();
@@ -597,12 +1148,21 @@
         sp.position.x = dx;
         wg.add(sp);
       });
+      // the side plates' bolts and the axle end
+      var fk = makeKit(THREE, palette);
+      [-1, 1].forEach(function (d) {
+        for (var b = 0; b < 5; b++) { var ba = b * Math.PI * 0.4; fk.rod('steel', [d * 0.66, Math.cos(ba) * 0.86, Math.sin(ba) * 0.86], [d * 0.76, Math.cos(ba) * 0.86, Math.sin(ba) * 0.86], 0.13, 0.13, 6); }
+        fk.rod('casting', [d * 0.66, 0, 0], [d * 0.72, 0, 0], 0.66, 0.66, 20);
+        fk.rod('steel', [d * 0.7, 0, 0], [d * 0.8, 0, 0], 0.2, 0.2, 6);
+      });
+      wg.userData.face = fk.build('wheel-face');
       var pw = new THREE.Mesh(plainGeo, palette.material('roller'));
       pw.name = 'plain-wheel';
       pw.visible = false;
       wg.add(pw);
       plain.push(pw);
       wheelGroups[w.id] = wg;
+      if (wg.userData.face) wg.add(wg.userData.face);
       group.add(wg);
     });
     var rollers = new THREE.InstancedMesh(rollerGeometry(THREE), palette.material('roller'), 4 * N);
@@ -632,8 +1192,9 @@
       });
       rollers.instanceMatrix.needsUpdate = true;
     }
+    if (alliance === 'blue') paintPlates('blue');
     setWheelAngles(angles);
-    shadows(group, true);
+    group.traverse(function (o) { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
 
     var model = {
       group: group, spec: spec, size: spec.size, rollers: rollers, wheels: wheelGroups, bumper: bumper,
@@ -648,8 +1209,7 @@
         });
       },
       setAlliance: function (a) {
-        var m = palette.material(a === 'blue' ? 'allianceBlue' : 'allianceRed');
-        if (bumper) bumper.traverse(function (o) { if (o.isMesh) o.material = m; });
+        paintPlates(a);
       },
       meshCount: function () { var n = 0; group.traverse(function (o) { if (o.isMesh) n++; }); return n; },
       dispose: function () {
@@ -692,11 +1252,12 @@
 
   // Chase: behind and above the robot, following its heading with a short lag. From
   // 52 in back and 40 in up, looking at the tiles 40 in ahead (56° view), the whole robot,
-  // the next checkpoint and more than two tiles ahead are in view, and the slim rear
-  // uprights only hide the tiles right beside the robot's nose. Near a wall the camera
+  // the next checkpoint and more than two tiles ahead are in view, and the launcher only
+  // hides the tiles right in front of the robot. Near a wall the camera
   // may stand outside the field (up to `outside` in from the centre): from 40 in up it
   // looks over the 12 in wall, so the view stays a forward one. Over a field element
-  // (`obstacles`: world boxes, e.g. zoneBox(zone)) it rises clear of the element's top.
+  // (`obstacles`: world boxes, cameraBox(zone)) it rises clear of the element's top; a box with `under` it
+  // instead passes below, from the moment the box comes between the robot and the camera.
   // pose { x, z } inches, hdg degrees; prev = the state this returned last frame.
   var CHASE = { back: 52, up: 40, ahead: 40, lookY: 0, posTau: 0.10, hdgTau: 0.22, yTau: 0.25, fov: 56, outside: HALF_IN + 46, margin: 6, clear: 12 };
   function chasePose(pose, prev, dt, obstacles) {
@@ -712,8 +1273,19 @@
     var px = Math.max(-lim, Math.min(lim, st.x - fx * CHASE.back));
     var pz = Math.max(-lim, Math.min(lim, st.z - fz * CHASE.back));
     var y = CHASE.up, m = CHASE.margin;
+    // does the line from the robot to the camera cross the box (in plan)?
+    function between(b) {
+      var t0 = 0, t1 = 1;
+      return [[pose.x, px - pose.x, b.minX, b.maxX], [pose.z, pz - pose.z, b.minZ, b.maxZ]].every(function (q) {
+        if (Math.abs(q[1]) < 1e-9) return q[0] > q[2] && q[0] < q[3];
+        var u = (q[2] - q[0]) / q[1], v = (q[3] - q[0]) / q[1];
+        t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+        return t0 < t1;
+      });
+    }
     (obstacles || []).forEach(function (b) {
-      if (px > b.minX - m && px < b.maxX + m && pz > b.minZ - m && pz < b.maxZ + m) y = Math.max(y, b.maxY + CHASE.clear);
+      if (b.under) { if (between(b)) y = Math.min(y, b.under); }
+      else if (px > b.minX - m && px < b.maxX + m && pz > b.minZ - m && pz < b.maxZ + m) y = Math.max(y, b.maxY + CHASE.clear);
     });
     st.y = smooth && typeof prev.y === 'number' ? prev.y + (y - prev.y) * ease(dt, CHASE.yTau) : y;
     return {
@@ -966,9 +1538,9 @@
   // ── Frame-time ladder ─────────────────────────────────────────────────────
   // Detail tiers, best first. view3d.js applies them; the ladder only picks one.
   var TIERS = [
-    { pixelRatio: 'device', shadows: 'soft', shadowMap: 1024, rollers: true },   // 0: up to 2× device pixels, PCF soft shadows
-    { pixelRatio: 1, shadows: 'soft', shadowMap: 1024, rollers: true },          // 1
-    { pixelRatio: 1, shadows: 'basic', shadowMap: 512, rollers: true },          // 2: hard shadows, smaller map
+    { pixelRatio: 'device', shadows: 'soft', shadowMap: 2048, rollers: true },   // 0: up to 2× device pixels, PCF soft shadows
+    { pixelRatio: 1, shadows: 'soft', shadowMap: 1024, rollers: true },          // 1: one pixel per CSS pixel, smaller map
+    { pixelRatio: 1, shadows: 'basic', shadowMap: 512, rollers: true },          // 2: hard shadows, smaller map again
     { pixelRatio: 1, shadows: 'off', shadowMap: 0, rollers: false },             // 3: no shadows, plain wheels
     { pixelRatio: 0.75, shadows: 'off', shadowMap: 0, rollers: false }           // 4: fewer pixels
   ];
@@ -1087,12 +1659,12 @@
   var api = {
     FT: FT, FIELD_IN: FIELD_IN, HALF_IN: HALF_IN,
     ROLES: ROLES, LIGHT_TOKENS: LIGHT_TOKENS, RESERVED_TOKENS: RESERVED_TOKENS,
-    HIVE: HIVE, FLOWER: FLOWER, PERIMETER: PERIMETER, ROBOT: ROBOT, WHEEL_IDS: WHEEL_IDS,
+    HIVE: HIVE, FLOWER: FLOWER, BALL: BALL, TILE: TILE, TAGS: TAGS, TAG_IDS: TAG_IDS, PERIMETER: PERIMETER, ROBOT: ROBOT, WHEEL_IDS: WHEEL_IDS,
     CHASE: CHASE, DRIVER_STATIONS: DRIVER_STATIONS, TIERS: TIERS,
     parseCssColor: parseCssColor, makePalette: makePalette,
     zoneBox: zoneBox, elementSpec: elementSpec, perimeterSpec: perimeterSpec, robotSpec: robotSpec,
     levelOverlaySpec: levelOverlaySpec, contactRollerAxis: contactRollerAxis,
-    buildElement: buildElement, buildPerimeter: buildPerimeter, buildRobot: buildRobot, buildLevelOverlay: buildLevelOverlay,
+    buildElement: buildElement, buildMarkings: buildMarkings, paintTiles: paintTiles, cameraBox: cameraBox, buildPerimeter: buildPerimeter, buildRobot: buildRobot, buildLevelOverlay: buildLevelOverlay,
     objectBox: objectBox,
     wheelSpeeds: wheelSpeeds, wheelStep: wheelStep,
     chasePose: chasePose, driverStationPose: driverStationPose, ghostFade: ghostFade, GHOST: GHOST, TARGET: TARGET,

@@ -21,7 +21,7 @@ function load() {
   for (const f of ['js/teleop/robot.js', 'js/teleop/levels.js', 'js/teleop/daily.js']) vm.runInContext(read(f), sb, { filename: f });
   vm.runInContext('var RTDaily = window.RTDaily;', sb);     // in a page, window is the global object
   vm.runInContext(read('js/teleop/drills.js'), sb, { filename: 'js/teleop/drills.js' });
-  return { sb, g: vm.runInContext('({ DRILLS, DRILL_ORDER, COLLISION_ZONES, LVL_ACC_TOL, LVL_CP_RADIUS, parkInside, scorePark, scoreHeading, scoreReaction, reactionOrder, mulberry32: window.RTDaily.mulberry32, rawFieldDir, routeAround, routeLength, hiveBox, segHitsBox, refReachMs, newDrillRun, updateReaction })', sb) };
+  return { sb, g: vm.runInContext('({ DRILLS, DRILL_ORDER, COLLISION_ZONES, LVL_ACC_TOL, LVL_CP_RADIUS, parkInside, scorePark, scoreHeading, scoreReaction, reactionOrder, mulberry32: window.RTDaily.mulberry32, rawFieldDir, routeAround, routeLength, hiveBoxes, segHitsBox, refReachMs, newDrillRun, updateReaction })', sb) };
 }
 const { sb, g } = load();
 const { DRILLS, COLLISION_ZONES: ZONES, LVL_ACC_TOL: TOL } = g;
@@ -37,7 +37,7 @@ function clearance(px, py, z, halfRobot) {
 }
 function minClearance(a, b, halfRobot) {
   let min = Infinity;
-  for (const z of ZONES) for (let k = 0; k <= 200; k++) {
+  for (const z of ZONES.flatMap(q => q.solids || [q])) for (let k = 0; k <= 200; k++) {
     const t = k / 200;
     min = Math.min(min, clearance(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), z, halfRobot));
   }
@@ -74,7 +74,7 @@ test('precision park: every box is on the field and clear of the elements for an
       assert.ok(Math.abs(r.x) <= WALL(half) && Math.abs(r.y) <= WALL(half), 'the centre is inside the wall clamp');
     }
   }
-  const bx = g.hiveBox(ZONES, 0.75);
+  const bx = g.hiveBoxes(ZONES, 0.75);
   let from = def.start;
   for (const r of def.rounds) {
     const route = g.routeAround(from, r, bx);
@@ -100,7 +100,7 @@ test('heading hold: both lanes clear the elements by the level corridor rule and
 
 test('reaction: every target is clear and reachable from the start and from every other target without touching anything', () => {
   const def = DRILLS.reaction;
-  const bx = g.hiveBox(ZONES, 0.75);
+  const bx = g.hiveBoxes(ZONES, 0.75);
   for (const s of def.spots) {
     assert.ok(Math.abs(s.x) <= WALL(0.75) && Math.abs(s.y) <= WALL(0.75));
     for (const z of ZONES) assert.ok(clearance(s.x, s.y, z, 0.75) >= TOL, `spot (${s.x},${s.y}) clears ${z.name}`);
@@ -112,13 +112,14 @@ test('reaction: every target is clear and reachable from the start and from ever
     const len = g.routeLength(route);
     assert.ok(isFinite(len) && len >= Math.hypot(b.x - a.x, b.y - a.y) - 1e-9);
     for (let i = 1; i < route.length; i++) {
-      assert.equal(g.segHitsBox(route[i - 1], route[i], bx), false, 'the route stays out of the grown HIVE');
+      assert.equal(bx.some(b => g.segHitsBox(route[i - 1], route[i], b)), false, 'the route stays out of the grown side frames');
       assert.ok(minClearance(route[i - 1], route[i], 0.75) > 0, `route (${a.x},${a.y}) → (${b.x},${b.y}) touches an element`);
     }
     const ref = g.refReachMs(a, b, def, bx);
     assert.ok(ref >= def.refOverheadMs && ref < 4000, 'reference time ' + ref);
   }
-  // across the HIVE the route goes round it
+  // the foot bars close the HIVE's north and south; east to west the way under it is open
+  assert.deepEqual(plain(g.routeAround({ x: -4.25, y: 0 }, { x: 4.25, y: 0 }, bx)), [{ x: -4.25, y: 0 }, { x: 4.25, y: 0 }]);
   const across = g.routeAround({ x: 0, y: -4.25 }, { x: 0, y: 4.25 }, bx);
   assert.ok(across.length > 2 && g.routeLength(across) > 8.5);
 });

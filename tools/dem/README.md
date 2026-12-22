@@ -1,4 +1,6 @@
-# tools/dem — terrain for the sky's mountain range
+# tools/dem — terrain for the earlier mountain range
+
+**No page uses this now:** since 2026-12 the backdrop is Mount Rundle (`assets/sky/rundle-*.webp`).
 
 Local cache of elevation tiles that `tools/bake-sky.mjs` renders the mountain layers from
 (`renderRange` in `tools/sky-art.mjs`). **Dev-only:** the app never loads anything from here;
@@ -13,6 +15,6 @@ network, and only on a developer's machine).
   y 2889–2899 (≈ 13 m) over the massif and the near foothills — the Bernese Alps north
   wall and the Lake Thun basin; the camera sits above the inversion near the Niederhorn and
   looks south-east at the Eiger, Mönch and Jungfrau (`DEM` / `VIEW` in `tools/sky-art.mjs`).
-- **Attribution** (required by the data sources, shown on the About page): Terrain Tiles
+- **Attribution** (required by the data sources if these layers are shipped again): Terrain Tiles
   (Mapzen, AWS Open Data) including SRTM (NASA/USGS), EU-DEM (produced using Copernicus data and
   information funded by the European Union) and GMTED2010 (USGS).

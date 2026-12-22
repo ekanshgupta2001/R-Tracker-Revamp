@@ -31,9 +31,7 @@ test('no WebGL (forced): the 2D field stays, the 3D button says why, repeated cl
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => { window.__RT_NO_WEBGL = true; });
   await openTeleop(page);
-  await expect(page.locator('.view-btn[data-mode="3d"]')).not.toHaveAttribute('aria-disabled', 'true');   // nothing is tried before a click
-  await page.click('.view-btn[data-mode="3d"]');
-  await expectFallback(page, errors);
+  await expectFallback(page, errors);   // the page tries 3D by itself as it opens
   // aria-disabled keeps it focusable and clickable (Playwright calls it "not enabled", hence force)
   await page.click('.view-btn[data-mode="3d"]', { force: true });
   await page.keyboard.press('KeyV');
@@ -47,13 +45,12 @@ test('no WebGL (forced): the 2D field stays, the 3D button says why, repeated cl
   expect(await page.evaluate(() => bot.y)).toBeGreaterThan(y0 + 0.3);
 });
 
-test('3D in this browser as it is: it either opens or falls back cleanly', async ({ page }) => {
+test('the page opens in 3D; a browser without WebGL falls back cleanly', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await openTeleop(page);
   const hasGL = await page.evaluate(() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); });
   test.info().annotations.push({ type: 'webgl', description: hasGL ? 'available: the 3D view opens' : 'unavailable: the 2D fallback is tested' });
-  await page.click('.view-btn[data-mode="3d"]');
   if (!hasGL) {
     await expectFallback(page, errors);
     await page.click('.view-btn[data-mode="3d"]', { force: true });
@@ -93,6 +90,7 @@ test('V and C reach the 3D view; Ctrl/Cmd/Alt + V/C and keys typed into a field 
 
 test('the camera buttons are hidden in 2D and carry pressed states', async ({ page }) => {
   await openTeleop(page);
+  await page.evaluate(() => setViewMode('2d'));
   await expect(page.locator('#cam-toggle')).toBeHidden();
   await expect(page.locator('.cam-btn')).toHaveCount(3);
   await expect(page.locator('.cam-btn[data-cam="orbit"]')).toHaveAttribute('aria-pressed', 'true');
